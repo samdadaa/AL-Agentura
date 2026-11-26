@@ -9,3 +9,11 @@ out/
 !.env.example
 
 artifacts/
+
+# AL-Build-Artefakte und Testergebnisse
+*.app
+.alpackages/
+.snapshots/
+.alcache/
+test-results/
+coverage/
