@@ -13,7 +13,6 @@ test/**
 out/**/*.map
 tsconfig.json
 package-lock.json
-templates/**
 AGENTS.md
 TODO.md
 TODO2.md

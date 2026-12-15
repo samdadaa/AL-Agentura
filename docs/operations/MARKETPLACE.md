@@ -23,8 +23,10 @@ Complete AL projects for Microsoft Dynamics 365 Business Central with structure,
 1. `npm ci && npm run compile && npm test` erfolgreich ausführen.
 2. `npm run package` erzeugt `al-agentura-2.0.0.vsix`.
 3. Optional den erweiterten Qualitätspfad mit `npm run verify` durchführen; die Host-Suites benötigen VS Code auf dem ausführenden Rechner.
-4. VSIX lokal installieren und den Workflow `AL: Go!` → `AL Agent: Complete AL Project` mit einem Testprojekt prüfen.
-5. Im [Publisher-Portal](https://marketplace.visualstudio.com/manage) die **bestehende** Extension aktualisieren. Kein neues Marketplace-Produkt anlegen.
+4. VSIX lokal installieren (`code --install-extension al-agentura-2.0.0.vsix`, am besten in einem eigenen Profil mit `--profile`) und den Workflow `AL: Go!` → Seitenleiste „AL Agentura“ → *Projekt ergänzen* mit einem Testprojekt prüfen.
+5. Auf `main` mergen, damit die README-Bilder (`raw/HEAD/…`) im Marketplace erscheinen. Danach, ohne weitere Änderung, die geprüfte VSIX hochladen.
+6. Im [Publisher-Portal](https://marketplace.visualstudio.com/manage) beim Publisher `SamerDadah` die **bestehende** Extension über „… → Update“ aktualisieren und die VSIX wählen. Kein neues Marketplace-Produkt anlegen. Alternativ: `npx @vscode/vsce publish --packagePath al-agentura-2.0.0.vsix` mit einem Personal Access Token (Azure DevOps, Organisation *All accessible organizations*, Scope *Marketplace → Manage*).
+7. Nach „Verifying“ (einige Minuten) die Marketplace-Seite prüfen: Logo, README mit Animation, Version, Changelog. Ein Fehlerstand lässt sich nur durch eine neue Version ersetzen; deshalb zuerst Schritt 4.
 
 Hinweis: `npm run clean:release` entfernt `out`, `artifacts`, `.vscode-test` und alte VSIX-Pakete. Danach muss neu kompiliert und paketiert werden.
 
