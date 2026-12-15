@@ -44,5 +44,5 @@ module.exports={manifestErrors,evidenceErrors,checkRelease};
 if(require.main===module) {
   const errors=checkRelease();
   if(errors.length) {console.error(errors.map(e=>'Release blockiert: '+e).join('\n'));process.exitCode=1;}
-  else console.log('Technischer V1-Release-Check bestanden. Manuelle Plattform-/Microsoft-Abnahme und Marketplace-Upload bleiben beim Herausgeber.');
+  else console.log('Technischer Release-Check bestanden. Manuelle Plattform-/Microsoft-Abnahme und Marketplace-Upload bleiben beim Herausgeber.');
 }

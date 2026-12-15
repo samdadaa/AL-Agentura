@@ -37,3 +37,6 @@ Siehe `docs/ROADMAP_ORIGINAL.md` für das ursprüngliche ausführliche Konzept.
 - Fachliche Fakten nur aus tatsächlichem AL-Projekt; zunächst Struktur- und Modulübersicht.
 - Vorlage und Benutzerdokumentation getrennt von internen Entwicklungsregeln.
 - Keine automatische Abarbeitung der gesamten TODO-Liste.
+
+## Version 2.0 (Auftrag TODO2.md)
+Ergänzt das Ziel um frei komponierbare Architekturen, ticketbezogenen Kontext, Harness und Quality Gates, FinOps-Transparenz und evidenzbasierte Bestandsanalyse. Weiterhin KI-frei, offline, kein Agenten-Orchestrator. Gegenüber dem MVP neu: die Extension darf in vertrauenswürdigen Ordnern nach ausdrücklicher Bestätigung Quality Gates ausführen ([ADR 0007](docs/architecture/adr/0007-v2-scope.md)).

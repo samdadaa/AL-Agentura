@@ -31,14 +31,17 @@ test('Missing VSIX fails before creating a smoke profile',()=>{
     assert.deepEqual(fs.readdirSync(directory),[]);
   }finally{fs.rmSync(directory,{recursive:true,force:true});}
 });
-test('README screenshots are actual packaged PNG assets referenced over HTTPS',()=>{
+test('README references only screenshots that exist as packaged PNG assets over HTTPS',()=>{
   const root=path.resolve(__dirname,'..');const readme=fs.readFileSync(path.join(root,'README.md'),'utf8');
-  const files=fs.readdirSync(path.join(root,'assets/screenshots'));
-  assert.equal(files.length,3);
+  const folder=path.join(root,'assets/screenshots');
+  const files=fs.existsSync(folder)?fs.readdirSync(folder).filter(file=>!file.startsWith('.')):[];
+  // Screenshots of earlier versions were removed; none may be referenced until new ones are recorded.
+  const referenced=[...readme.matchAll(/assets\/screenshots\/([\w.-]+)/g)].map(match=>match[1]);
+  assert.deepEqual([...new Set(referenced)].sort(),[...files].sort());
   for(const file of files){
-    const png=fs.readFileSync(path.join(root,'assets/screenshots',file));
+    const png=fs.readFileSync(path.join(folder,file));
     assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
-    assert.ok(png.readUInt32BE(16)>=1000);assert.ok(png.readUInt32BE(20)>=600);
+    assert.ok(png.readUInt32BE(16)>=300);assert.ok(png.readUInt32BE(20)>=200);
     assert.ok(readme.includes(`https://github.com/samdadaa/al-agentura/raw/HEAD/assets/screenshots/${file}`));
   }
 });

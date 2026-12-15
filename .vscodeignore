@@ -13,9 +13,11 @@ test/**
 out/**/*.map
 tsconfig.json
 package-lock.json
-templates/**
 AGENTS.md
 TODO.md
+TODO2.md
+TODO2_FIX.md
+TODO_UI.md
 KONZEPT.md
 GETTING_STARTED.md
 
@@ -23,3 +25,4 @@ scripts/**
 artifacts/**
 .github/**
 .gitignore
+.altestrunner/**

@@ -5,9 +5,9 @@ const path=require('node:path');
 const {manifestErrors}=require('../scripts/check-release.cjs');
 const {readZip}=require('../scripts/check-vsix.cjs');
 const manifest=require('../package.json'), lock=require('../package-lock.json');
-test('v1.0.4 manifest and lockfile satisfy public release prerequisites',()=>{
+test('v2 manifest and lockfile satisfy public release prerequisites',()=>{
   assert.deepEqual(manifestErrors(manifest,lock),[]);
-  assert.match(manifest.version,/^1\.\d+\.\d+$/); assert.equal(manifest.publisher,'SamerDadah'); assert.equal(manifest.license,'MIT');
+  assert.match(manifest.version,/^2\.\d+\.\d+$/); assert.equal(manifest.publisher,'SamerDadah'); assert.equal(manifest.license,'MIT');
 });
 test('Release checks reject placeholder publishers, missing licenses, private builds and divergent lock versions',()=>{
   for(const patch of [{publisher:'local-development'},{license:undefined},{private:true},{version:'0.0.1'}])
@@ -22,7 +22,16 @@ test('Runtime remains offline, declarative and has no command/UI filesystem writ
   function walk(dir){return fs.readdirSync(dir,{withFileTypes:true}).flatMap(e=>e.isDirectory()?walk(path.join(dir,e.name)):e.name.endsWith('.ts')?[path.join(dir,e.name)]:[]);}
   for(const file of walk(path.resolve(__dirname,'../src'))) {
     const text=fs.readFileSync(file,'utf8');
-    assert.doesNotMatch(text,/from ['"](?:node:)?(?:child_process|http|https|net|tls)['"]|\bfetch\s*\(|\beval\s*\(|new Function\s*\(/,file);
+    assert.doesNotMatch(text,/from ['"](?:node:)?(?:http|https|net|tls)['"]|\bfetch\s*\(|\beval\s*\(|new Function\s*\(/,file);
+    // V2-030/041 (ADR 0007): the quality gate command is the only place that may start a process.
+    if(!file.split(path.sep).join('/').endsWith('/commands/qualityGates.ts')) assert.doesNotMatch(text,/child_process/,file);
+    else {
+      assert.match(text,/!vscode\.workspace\.isTrusted/);
+      // The confirmation is an inline step that lists the project commands; nothing runs before the explicit run action.
+      assert.match(text,/phase: 'confirm' \| 'running' \| 'result' = 'confirm'/);
+      assert.match(text,/shell: false/);
+      assert.ok(text.indexOf('workspace.isTrusted')<text.indexOf('cockpit.open('));
+    }
     if(/\/(commands|ui)\//.test(file.split(path.sep).join('/'))) assert.doesNotMatch(text,/workspace\.fs\.(?:writeFile|copy|rename|delete|createDirectory)\s*\(/,file);
   }
 });

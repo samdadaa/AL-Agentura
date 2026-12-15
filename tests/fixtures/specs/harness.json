@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "name": "Scenario Harness",
+  "description": "Testdaten",
+  "features": [
+    "harness",
+    "test-data",
+    "test-app"
+  ],
+  "apps": [
+    {
+      "id": "app",
+      "name": "Scenario Harness",
+      "al": {
+        "appId": "22222222-2222-4222-8222-222222222222",
+        "appName": "Scenario Harness",
+        "publisher": "Synthetic",
+        "version": "1.0.0.0",
+        "runtime": "13.0",
+        "idFrom": 70100,
+        "idTo": 70149
+      },
+      "path": "app"
+    },
+    {
+      "id": "test",
+      "name": "Scenario Harness Test",
+      "path": "test",
+      "role": "test",
+      "dependsOn": [
+        "app"
+      ],
+      "al": {
+        "appId": "33333333-3333-4333-8333-333333333333",
+        "appName": "Scenario Harness Test",
+        "publisher": "Synthetic",
+        "version": "1.0.0.0",
+        "runtime": "13.0",
+        "idFrom": 70150,
+        "idTo": 70199
+      }
+    }
+  ]
+}

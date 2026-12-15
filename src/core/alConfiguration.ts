@@ -1,19 +1,30 @@
 import { randomUUID } from 'node:crypto';
 import { NewProjectError } from './newProject';
-export interface ALConfiguration { readonly publisher: string; readonly appName: string; readonly version: string; readonly runtime: string; readonly idFrom: number; readonly idTo: number; }
+export interface ALConfiguration {
+  readonly publisher: string; readonly appName: string; readonly version: string; readonly runtime: string; readonly idFrom: number; readonly idTo: number;
+  /** Minimum Business Central application/platform version and deployment target; written only when known. */
+  readonly application?: string; readonly platform?: string; readonly target?: 'Cloud' | 'OnPrem';
+}
+/** Runtime major n belongs to BC major n + 11 (runtime 11 = BC23). Only a proposal the user confirms. */
+export function proposedApplication(runtime: string): string {
+  const major = Number(runtime.split('.')[0]);
+  return major >= 4 ? `${major + 11}.0.0.0` : '';
+}
 const versionPattern = /^\d+\.\d+\.\d+\.\d+$/;
 const runtimePattern = /^\d+\.\d+$/;
 export function validateALConfiguration(c: ALConfiguration): void {
   for (const [key, value] of [['publisher', c.publisher], ['name', c.appName]] as const) if (!value.trim() || value.length > 120 || /[\x00-\x1f\x7f]/.test(value)) throw new NewProjectError(`app.json: ${key} ungültig.`);
   if (!versionPattern.test(c.version)) throw new NewProjectError('app.json: Version muss vier numerische Teile haben.');
   if (!runtimePattern.test(c.runtime)) throw new NewProjectError('app.json: Runtime muss Major.Minor sein.');
+  for (const value of [c.application, c.platform]) if (value !== undefined && !versionPattern.test(value)) throw new NewProjectError('app.json: application/platform müssen vier numerische Teile haben.');
+  if (c.target !== undefined && c.target !== 'Cloud' && c.target !== 'OnPrem') throw new NewProjectError('app.json: target muss Cloud oder OnPrem sein.');
   if (!Number.isSafeInteger(c.idFrom) || !Number.isSafeInteger(c.idTo) || c.idFrom < 1 || c.idTo > 2147483647 || c.idTo < c.idFrom) throw new NewProjectError('app.json: ID-Bereich ungültig.');
 }
 export function generateALAppJson(c: ALConfiguration, uuid: () => string = randomUUID): string {
   validateALConfiguration(c);
   const id = uuid();
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) throw new NewProjectError('App-ID ist keine UUID.');
-  return JSON.stringify({ id, name: c.appName.trim(), publisher: c.publisher.trim(), version: c.version, runtime: c.runtime, idRanges: [{ from: c.idFrom, to: c.idTo }], dependencies: [] }, null, 2) + '\n';
+  return JSON.stringify({ id, name: c.appName.trim(), publisher: c.publisher.trim(), version: c.version, runtime: c.runtime, ...(c.application ? { application: c.application, platform: c.platform ?? '1.0.0.0' } : {}), ...(c.target ? { target: c.target } : {}), idRanges: [{ from: c.idFrom, to: c.idTo }], dependencies: [], features: ['NoImplicitWith', 'TranslationFile'] }, null, 2) + '\n';
 }
 export function validateExistingALAppJson(content: string): readonly string[] {
   let parsed: unknown;

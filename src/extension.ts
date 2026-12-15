@@ -1,16 +1,32 @@
 import * as vscode from 'vscode';
-import { registerAnalyzeExistingProjectCommand } from './commands/analyzeExistingProject';
-import { registerOpenProjectCommand } from './commands/openProject';
-import { registerSetupCurrentProjectCommand } from './commands/setupCurrentProject';
-import { registerCreateProjectCommand } from './commands/createProject';
+import { registerContextCommand, registerDriftCommand } from './commands/context';
+import { watchDrift } from './commands/drift';
+import { registerCompleteProjectCommand } from './commands/completeProject';
+import { registerImproveProjectCommand } from './commands/improveProject';
+import { registerQualityGatesCommand } from './commands/qualityGates';
+import { registerReadinessCommand } from './commands/readiness';
+import { registerStartCommand } from './commands/start';
 import { createLogger } from './logging/logger';
+import { Cockpit } from './ui/cockpit/panel';
+import { HOME_VIEW, HomeView } from './ui/cockpit/sidebar';
+import { registerSuggestionProvider } from './ui/suggestions';
 
 export function activate(context: vscode.ExtensionContext): void {
   const logger = createLogger();
-  context.subscriptions.push(logger);
-  context.subscriptions.push(registerCreateProjectCommand(context.extensionUri, logger));
-  context.subscriptions.push(registerAnalyzeExistingProjectCommand(context.extensionUri, logger));
-  context.subscriptions.push(registerSetupCurrentProjectCommand(context.extensionUri, logger));
-  context.subscriptions.push(registerOpenProjectCommand(logger));
+  const cockpit = new Cockpit(context.extensionUri, logger);
+  const home = new HomeView(context.extensionUri, logger);
+  context.subscriptions.push(
+    logger, cockpit, home,
+    vscode.window.registerWebviewViewProvider(HOME_VIEW, home),
+    registerCompleteProjectCommand(context.extensionUri, context.globalState, logger, cockpit),
+    registerStartCommand(logger),
+    registerImproveProjectCommand(context.extensionUri, context.workspaceState, logger, cockpit),
+    registerContextCommand(context.extensionUri, context.workspaceState, logger, cockpit),
+    registerDriftCommand(context.extensionUri, context.workspaceState, logger, cockpit),
+    watchDrift(context.extensionUri),
+    registerQualityGatesCommand(context.extensionUri, logger, cockpit),
+    registerReadinessCommand(context.extensionUri, logger, cockpit),
+    registerSuggestionProvider()
+  );
   logger.info('Erweiterung aktiviert.');
 }

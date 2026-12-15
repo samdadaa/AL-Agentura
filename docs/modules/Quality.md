@@ -31,3 +31,6 @@ Der Paketprüfer kontrolliert jetzt auch alle Bilddateien bytegenau; `assets` ge
 
 
 Upload-Korrektur EXT-012: Die VSIX-Prüfung liest den PNG-IHDR des tatsächlich verpackten Icons und weist leere/ungültige Header sowie Abmessungen außerhalb 1–1024 Pixel je Achse ab. Grenz- und Negativtests sichern den Marketplace-Fehlerfall. Das Paketprotokoll enthält die geprüften Abmessungen; Bildkompression allein genügt nicht.
+
+## V2 (2.0, zur Prüfung)
+Tests: Unit (`tests/*.test.cjs`), Host `all`/`restricted`/`installed`, `npm run verify`. Gate-Vertrag und Werkzeugerkennung: `resources/templates/v2/harness/run.mjs`. Offene Plattform- und BC-Prüfungen: Testmatrix in [TODO2_FIX.md](../../TODO2_FIX.md).

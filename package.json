@@ -2,8 +2,8 @@
   "name": "al-agentura",
   "displayName": "AL Agentura",
   "icon": "assets/Logo.png",
-  "description": "AL project scaffolding and agent-ready documentation for existing Business Central projects",
-  "version": "1.0.4",
+  "description": "Local AL project architecture, ticket context and quality gates for Business Central coding agents",
+  "version": "2.0.0",
   "publisher": "SamerDadah",
   "engines": {
     "vscode": "^1.90.0",
@@ -13,30 +13,97 @@
     "Other"
   ],
   "activationEvents": [
-    "onCommand:alAgentura.createProject",
-    "onCommand:alAgentura.setupCurrentProject",
-    "onCommand:alAgentura.openProject"
+    "onView:alAgentura.home",
+    "onCommand:alAgentura.start",
+    "onCommand:alAgentura.improveProject",
+    "onCommand:alAgentura.createContextPackage",
+    "onCommand:alAgentura.checkContextDrift",
+    "onCommand:alAgentura.runQualityGates",
+    "onCommand:alAgentura.completeProject",
+    "onCommand:alAgentura.checkReadiness",
+    "workspaceContains:al-agentura.json"
   ],
   "main": "./out/extension.js",
   "contributes": {
     "commands": [
       {
-        "command": "alAgentura.createProject",
-        "title": "AL Agent: Create Standalone Scaffold"
+        "command": "alAgentura.completeProject",
+        "title": "AL Agent: Complete AL Project"
       },
       {
-        "command": "alAgentura.analyzeExistingProject",
-        "title": "AL Agent: Analyze Open AL Project"
+        "command": "alAgentura.start",
+        "title": "AL Agent: Start",
+        "icon": {
+          "light": "resources/icons/agentura-color.svg",
+          "dark": "resources/icons/agentura-color.svg"
+        }
       },
       {
-        "command": "alAgentura.setupCurrentProject",
-        "title": "AL Agent: Setup Open AL Project"
+        "command": "alAgentura.improveProject",
+        "title": "AL Agent: Improve Project"
       },
       {
-        "command": "alAgentura.openProject",
-        "title": "AL Agent: Open Project"
+        "command": "alAgentura.createContextPackage",
+        "title": "AL Agent: Create Context Package"
+      },
+      {
+        "command": "alAgentura.checkContextDrift",
+        "title": "AL Agent: Check Context Drift"
+      },
+      {
+        "command": "alAgentura.runQualityGates",
+        "title": "AL Agent: Run Quality Gates"
+      },
+      {
+        "command": "alAgentura.checkReadiness",
+        "title": "AL Agent: Check Readiness"
       }
-    ]
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "alAgentura",
+          "title": "AL Agentura",
+          "icon": "resources/icons/agentura.svg"
+        }
+      ]
+    },
+    "views": {
+      "alAgentura": [
+        {
+          "type": "webview",
+          "id": "alAgentura.home",
+          "name": "Übersicht",
+          "contextualTitle": "AL Agentura"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "AL Agentura",
+      "properties": {
+        "alAgentura.context.budgetCharacters": {
+          "type": "number",
+          "default": 60000,
+          "minimum": 1000,
+          "scope": "resource",
+          "description": "Zeichenbudget für Kontextpakete. Pflichtregeln werden nie gekürzt; bei Überschreitung wird gewarnt."
+        },
+        "alAgentura.context.watchDrift": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "Veraltete erzeugte Agent-Dokumentation im Hintergrund erkennen und in der Statusleiste anzeigen. Es wird nichts geändert."
+        }
+      }
+    },
+    "menus": {
+      "editor/title": [
+        {
+          "command": "alAgentura.start",
+          "group": "navigation@100"
+        }
+      ]
+    }
   },
   "scripts": {
     "compile": "node scripts/compile.cjs",
@@ -67,7 +134,7 @@
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",
-      "description": "Lesende Projektanalyse und lokale Textdatei-Vorlagen sind im eingeschränkten Modus verfügbar; keine Ausführung fremder Projektbefehle."
+      "description": "Lesende Analyse und lokale Textvorlagen sind im eingeschränkten Modus verfügbar; Quality Gates und andere Programmausführung sind gesperrt."
     }
   },
   "keywords": [
@@ -77,7 +144,10 @@
     "scaffolding",
     "AGENTS.md",
     "coding agents",
-    "AL Guidelines"
+    "AL Guidelines",
+    "ControlAddIn",
+    "quality gates",
+    "context engineering"
   ],
   "bugs": {
     "url": "https://github.com/samdadaa/al-agentura/issues"
@@ -86,7 +156,7 @@
   "license": "MIT",
   "overrides": {
     "@vscode/vsce": {
-      "minimatch": "11.0.1"
+      "minimatch": "11.0.13"
     }
   }
 }

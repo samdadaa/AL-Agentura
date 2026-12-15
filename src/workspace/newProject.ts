@@ -1,6 +1,8 @@
 import * as vscode from 'vscode';
 import { parseAppJson } from '../analysis/appJson';
-import { createNewProjectDraft, NewProjectError, NewProjectOptions, validateProjectName } from '../core/newProject';
+import { createNewProjectDraft, NewProjectDraft, NewProjectError, NewProjectOptions, validateProjectName } from '../core/newProject';
+import { createArchitectureDraft } from '../core/architecture/draft';
+import { ArchitectureSpec } from '../core/architecture/spec';
 import { GenerationPlan } from '../core/templateModels';
 import { pathKey, unique, validateRelativePath } from '../core/templateValidation';
 import { BundledTemplates } from '../templates/bundled';
@@ -74,6 +76,17 @@ export async function preflightNewProject(plan: NewProjectPlan): Promise<void> {
   await assertMissingChild(parent, plan.name);
 }
 
+/** Spec import: same link and size guards as other user-selected JSON sources. */
+export async function readJsonSource(uri: vscode.Uri, maxBytes: number): Promise<string> {
+  validateRootUri(uri);
+  await assertDirectoryChain(vscode.Uri.joinPath(uri, '..'));
+  const stat = await statIfPresent(uri);
+  if (!stat || !(stat.type & vscode.FileType.File) || (stat.type & vscode.FileType.SymbolicLink) || stat.size > maxBytes) {
+    throw new NewProjectError('Quelle muss eine lesbare, kleine Datei ohne gemeldeten Symlink sein.');
+  }
+  return new TextDecoder('utf-8', { fatal: true }).decode(await vscode.workspace.fs.readFile(uri));
+}
+
 export async function readAppJsonSource(uri: vscode.Uri): Promise<string> {
   validateRootUri(uri);
   await assertDirectoryChain(vscode.Uri.joinPath(uri, '..'));
@@ -90,17 +103,27 @@ export async function readAppJsonSource(uri: vscode.Uri): Promise<string> {
   return content;
 }
 
+async function materialize(parent: vscode.Uri, draft: NewProjectDraft, hasAppJson: boolean): Promise<NewProjectPlan> {
+  const root = vscode.Uri.joinPath(parent, draft.name);
+  const plan: NewProjectPlan = { ...draft, parentUri: parent.toString(), rootUri: root.toString(),
+    workspaceUri: vscode.Uri.joinPath(root, draft.workspaceFile).toString(), hasAppJson,
+    operations: draft.operations.map(operation => ({ ...operation, targetUri: vscode.Uri.joinPath(root, ...operation.relativePath.split('/')).toString() })) };
+  await preflightNewProject(plan);
+  return plan;
+}
+
 export async function prepareNewProject(parent: vscode.Uri, options: NewProjectOptions, bundle: BundledTemplates, guide: string): Promise<NewProjectPlan> {
   validateRootUri(parent);
   const manifest = bundle.manifests.find(item => item.id === `al-${options.profile}`);
   if (!manifest) throw new NewProjectError('Das gewählte Strukturprofil fehlt.');
   const draft = createNewProjectDraft(options, manifest, bundle.gitignore, guide, bundle.agentDocs, bundle.existingDocs);
-  const root = vscode.Uri.joinPath(parent, draft.name);
-  const plan: NewProjectPlan = { ...draft, parentUri: parent.toString(), rootUri: root.toString(),
-    workspaceUri: vscode.Uri.joinPath(root, draft.workspaceFile).toString(), hasAppJson: options.appJsonContent !== undefined || options.alConfiguration !== undefined,
-    operations: draft.operations.map(operation => ({ ...operation, targetUri: vscode.Uri.joinPath(root, ...operation.relativePath.split('/')).toString() })) };
-  await preflightNewProject(plan);
-  return plan;
+  return materialize(parent, draft, options.appJsonContent !== undefined || options.alConfiguration !== undefined);
+}
+
+/** Free architecture from a validated spec; same plan type and writer as the quick profiles. */
+export async function prepareArchitectureProject(parent: vscode.Uri, spec: ArchitectureSpec, bundle: BundledTemplates): Promise<NewProjectPlan> {
+  validateRootUri(parent);
+  return materialize(parent, createArchitectureDraft(spec, bundle.architecture, bundle.gitignore), spec.apps.every(app => app.al !== undefined));
 }
 
 export async function openProjectWorkspace(workspaceUri: string): Promise<void> {

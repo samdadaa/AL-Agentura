@@ -5,6 +5,9 @@
 
 Für Installation, F5, Tests und lokale Paketierung siehe [Lokale Entwicklung](docs/operations/LOCAL_DEVELOPMENT.md). Tatsächliche Ergebnisse stehen in den [Fundamentnachweisen](docs/quality/EXT-001.md), [Manifestnachweisen](docs/quality/EXT-002.md) und [Nachweisen für Analyse/Struktur](docs/quality/EXT-003-004.md). Für den Neuprojekt-Wizard **AL Agent: Create Project** aufrufen: neues lokales Ziel, Vorschau und Zustimmung erforderlich. Ohne ausgewählte app.json entsteht nur ein vorbereiteter Workspace. [EXT-005-Nachweis](docs/quality/EXT-005.md). Mit **AL Agent: Analyze Existing Project** in der Command Palette lässt sich ein Ordner ohne Schreibzugriff prüfen.
 
+## Version 2.0
+Auftrag und Stand: `TODO2.md` und `TODO2_FIX.md`; Baseline: `docs/quality/V2-000.md`; Abschlussnachweise: `docs/quality/V2.md`. Vollständiger Lauf: `npm run verify`. Die Abschnitte oben und unten beschreiben teils den V1-Stand.
+
 ## Wie die Markdown-Dateien zusammenarbeiten
 - `AGENTS.md`: Arbeitsvertrag für den Coding-Agenten, der diese Extension entwickelt.
 - `TODO.md`: detaillierte Tickets mit Ziel, Aufgaben, Abnahme und Testnachweisen.

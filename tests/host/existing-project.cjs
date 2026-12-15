@@ -137,7 +137,6 @@ exports.run = async function(extension) {
         targetUri: vscode.Uri.joinPath(unsafeRoot, relativePath).toString(), content: 'unsafe', reason: 'fixture' }] };
       assert.equal((await applyExistingProject(unsafe, true, async () => unsafe)).status, 'blocked');
     }
-    await commandTests(root, before, fixture, snapshot);
     await providerTest(bundle);
   } finally {
     vscode.window.showQuickPick = original.pick; vscode.window.showWarningMessage = original.warning;
@@ -146,40 +145,6 @@ exports.run = async function(extension) {
     await io.delete(base, { recursive: true, useTrash: false });
   }
 };
-
-async function commandTests(root, before, fixture, snapshot) {
-  const warnings = [], previews = [], errors = [], infos = [];
-  vscode.window.showQuickPick = async (items, spec) => spec.canPickMany ? items.filter(item => item.module.relativePath === 'src/Sales') : items.find(item => item.id === 'preserve');
-  vscode.window.showTextDocument = async document => { previews.push(document.getText()); return {}; };
-  vscode.window.showWarningMessage = async (message, opts) => { warnings.push(message); return opts?.modal ? 'Fehlende Dateien anlegen' : undefined; };
-  vscode.window.showInformationMessage = async message => { infos.push(message); };
-  vscode.window.showErrorMessage = async message => { errors.push(message); };
-  const fresh = await fixture('Command');
-  const result = await vscode.commands.executeCommand('alAgentura.setupCurrentProject', { rootUri: fresh.toString() });
-  assert.equal(result.status, 'applied', JSON.stringify({result, errors}));
-  for (const label of ['Neu', 'Vorhanden', 'Konflikt', 'Überspringen', 'Ziel:', 'Inhalt:']) assert.ok(previews[0].includes(label), label);
-  assert.match(infos.at(-1), /angelegt.*übersprungen.*offene Prüfpunkte/);
-  assert.deepEqual(errors, []);
-  const repeatedBefore = await snapshot(fresh);
-  await vscode.commands.executeCommand('alAgentura.setupCurrentProject', { rootUri: fresh.toString() });
-  assert.deepEqual(await snapshot(fresh), repeatedBefore);
-
-  const cancelRoot = await fixture('CommandCancel'), cancelBefore = await snapshot(cancelRoot);
-  vscode.window.showWarningMessage = async () => undefined;
-  const cancel = await vscode.commands.executeCommand('alAgentura.setupCurrentProject', { rootUri: cancelRoot.toString() });
-  assert.equal(cancel.status, 'cancelled'); assert.deepEqual(await snapshot(cancelRoot), cancelBefore);
-
-  let enter, release;
-  const entered = new Promise(resolve => { enter = resolve; });
-  const gate = new Promise(resolve => { release = resolve; });
-  vscode.window.showWarningMessage = async () => { enter(); return gate; };
-  const first = vscode.commands.executeCommand('alAgentura.setupCurrentProject', { rootUri: cancelRoot.toString() });
-  await entered;
-  const duplicate = await vscode.commands.executeCommand('alAgentura.setupCurrentProject', { rootUri: cancelRoot.toString() });
-  assert.equal(duplicate, undefined);
-  release(undefined); await first;
-  assert.deepEqual(await snapshot(cancelRoot), cancelBefore, 'Concurrent command never writes');
-}
 
 async function providerTest(bundle) {
   const event = new vscode.EventEmitter();

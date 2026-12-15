@@ -1,31 +1,33 @@
-# Visual Studio Marketplace – AL Agentura v1.0.4
+# Visual Studio Marketplace – AL Agentura v2.0.0
 
 ## Produktumfang
 
-AL Agentura ergänzt ausdrücklich geöffnete AL-Projekte um sichere Ordner- und Markdown-Strukturen für die Zusammenarbeit mit Coding-Agenten. Sie unterstützt auch unabhängig erzeugte AL-Projektgerüste. **Keine automatische Übergabe von Microsoft AL: Go!, keine Auftragsjournale, keine Fensterüberwachung.**
+AL Agentura ergänzt ein vom Nutzer angelegtes AL-Projekt (z. B. mit Microsoft AL: Go!) um Struktur, AL-Regeln, Agenten-Kontext und Quality Gates. **Keine automatische Übergabe von Microsoft AL: Go!, keine Auftragsjournale, keine Fensterüberwachung.**
 
-Publisher: `SamerDadah` · Extension-ID: `al-agentura` · Version: `1.0.4` · Lizenz: MIT · VS Code Desktop ab 1.90.
+Publisher: `SamerDadah` · Extension-ID: `al-agentura` · Version: `2.0.0` · Lizenz: MIT · VS Code Desktop ab 1.90.
 
 ### Marketplace-Kurzbeschreibung
 
-AL project scaffolding and agent-ready Markdown documentation for Microsoft Dynamics 365 Business Central. Safely enrich existing projects without overwriting code.
+Complete AL projects for Microsoft Dynamics 365 Business Central with structure, AL guidelines, per-ticket context and quality gates for coding agents. Local, offline, no AI inside; never overwrites your code.
 
 ### Kurzfunktionen
 
-- Existing AL project setup with preview and conflict protection
-- AL Guidelines-informed AGENTS.md, TODO.md and project documentation
-- Standard, modular and documentation-only project structure options
-- Offline standalone project scaffold and workspace generation
-- Read-only project analysis; no automatic Microsoft AL Language integration
+- Complete an AL project you created yourself: preview, conflict protection, nothing overwritten
+- Standard, modular or custom architecture, optional test app and ControlAddIn starter
+- Offline AL guideline library, AGENTS.md and per-ticket context packages
+- Readiness check and quality gates (AL compiler, analyzers, tests, UI mock)
+- No automatic Microsoft AL: Go! integration, no telemetry, no AI
 
 ## Veröffentlichung
 
 1. `npm ci && npm run compile && npm test` erfolgreich ausführen.
-2. `npm run package` erzeugt `al-agentura-1.0.4.vsix`.
+2. `npm run package` erzeugt `al-agentura-2.0.0.vsix`.
 3. Optional den erweiterten Qualitätspfad mit `npm run verify` durchführen; die Host-Suites benötigen VS Code auf dem ausführenden Rechner.
-4. VSIX lokal installieren und den Workflow `AL Agent: Setup Open AL Project` mit einer Testprojektkopie prüfen.
-5. Im [Publisher-Portal](https://marketplace.visualstudio.com/manage) die **bestehende** Extension aktualisieren. Kein neues Marketplace-Produkt anlegen.
+4. VSIX lokal installieren (`code --install-extension al-agentura-2.0.0.vsix`, am besten in einem eigenen Profil mit `--profile`) und den Workflow `AL: Go!` → Seitenleiste „AL Agentura“ → *Projekt ergänzen* mit einem Testprojekt prüfen.
+5. Auf `main` mergen, damit die README-Bilder (`raw/HEAD/…`) im Marketplace erscheinen. Danach, ohne weitere Änderung, die geprüfte VSIX hochladen.
+6. Im [Publisher-Portal](https://marketplace.visualstudio.com/manage) beim Publisher `SamerDadah` die **bestehende** Extension über „… → Update“ aktualisieren und die VSIX wählen. Kein neues Marketplace-Produkt anlegen. Alternativ: `npx @vscode/vsce publish --packagePath al-agentura-2.0.0.vsix` mit einem Personal Access Token (Azure DevOps, Organisation *All accessible organizations*, Scope *Marketplace → Manage*).
+7. Nach „Verifying“ (einige Minuten) die Marketplace-Seite prüfen: Logo, README mit Animation, Version, Changelog. Ein Fehlerstand lässt sich nur durch eine neue Version ersetzen; deshalb zuerst Schritt 4.
 
 Hinweis: `npm run clean:release` entfernt `out`, `artifacts`, `.vscode-test` und alte VSIX-Pakete. Danach muss neu kompiliert und paketiert werden.
 
-Vor Upload README, Screenshots, GitHub-URL, Icon und Lizenz im Paket kontrollieren. Microsoft AL Language darf installiert sein, wird aber von AL Agentura nicht automatisch aufgerufen.
+Vor Upload README, GitHub-URL, Icon und Lizenz im Paket kontrollieren. Microsoft AL Language darf installiert sein, wird aber von AL Agentura nicht automatisch aufgerufen.

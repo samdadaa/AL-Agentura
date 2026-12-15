@@ -10,7 +10,7 @@ const base = path.resolve(__dirname, '../resources/templates');
 const docPaths = ['AGENTS.md', 'TODO.md', 'GETTING_STARTED.md', 'README.md', 'docs/PROJECT.md', 'docs/ARCHITECTURE.md', 'docs/CONVENTIONS.md', 'docs/SECURITY.md', 'docs/TESTS.md', 'docs/modules/INDEX.md'];
 const existingDocs = loadExistingDocumentationTemplates(fs.readFileSync(path.join(base, 'existing-project/version.json'), 'utf8'),
   Object.fromEntries(Object.keys(EXISTING_DOCUMENT_TOKENS).map(id => [id, fs.readFileSync(path.join(base, 'existing-project', id + '.md'), 'utf8')])));
-const bundle = { existingDocs,
+const bundle = { existingDocs, architecture: require('./generated.cjs').templates,
   catalog: loadProfileCatalog(fs.readFileSync(path.join(base, 'profiles.json'), 'utf8')),
   manifests: ['al-standard', 'al-modular'].map(id => loadManifest(fs.readFileSync(path.join(base, id, 'manifest.json'), 'utf8'))),
   gitignore: fs.readFileSync(path.join(base, 'al.gitignore'), 'utf8'),

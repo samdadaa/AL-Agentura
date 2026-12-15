@@ -8,10 +8,13 @@ AL Agentura ist eine lokale VS-Code-Extension für **Microsoft Dynamics 365 Busi
 ## 2. Pflichtlektüre und Reihenfolge
 1. `README.md` für tatsächlichen Projektstand und Befehle.
 2. `KONZEPT.md` für vereinbarte Anforderungen und Nicht-Ziele.
-3. `TODO.md` für die ausdrücklich ausgewählten Tickets, ihre Voraussetzungen und Akzeptanzkriterien; standardmäßig genau **ein** Ticket, mehrere nur auf ausdrückliche gemeinsame Auswahl.
+3. `TODO.md` für die ausdrücklich ausgewählten Tickets, ihre Voraussetzungen und Akzeptanzkriterien; standardmäßig genau **ein** Ticket, mehrere nur auf ausdrückliche gemeinsame Auswahl. Ein beauftragtes Ticket autorisiert die vollständige Umsetzung einschließlich Tests, Fehlerkorrekturen und Dokumentation; bei mehreren beauftragten Tickets selbstständig weiterarbeiten, ohne auf Zwischenabnahmen zu warten.
 4. `docs/architecture/ARCHITECTURE.md`, `docs/architecture/DECISIONS.md` und die relevante Moduldatei unter `docs/modules/`.
 5. `docs/engineering/CONVENTIONS.md`, `docs/quality/TEST_STRATEGY.md`, `docs/security/SECURITY.md` und `docs/quality/DEFINITION_OF_DONE.md`.
 6. Vorhandenen Code, Tests, lokale Änderungen und Dateikonflikte **wirklich** untersuchen.
+
+### 2a. V2 (Version 2.0)
+Für V2-Arbeit ist `TODO2.md` der Auftrag und die Statusführung (V1-Historie bleibt in `TODO.md`). Lesereihenfolge: dieses Dokument → `TODO2.md` (betroffenes Ticket) → `TODO2_FIX.md` (Nachbesserung) → `docs/architecture/adr/0007-v2-scope.md` und `0008-v2-remediation.md` → Modul-/Qualitätsdokumente wie oben. Regeln zur Aktualisierung in §7 gelten dort sinngemäß für `TODO2.md`.
 
 ## 3. Vor jedem Codeeingriff
 - Bestand nachweisen: implementiert / teilweise / nur vorbereitet / nicht vorhanden / unbekannt.

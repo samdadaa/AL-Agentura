@@ -21,3 +21,7 @@
 | D-018 | V1 verwendet hashgebundene technische Release-Nachweise, echte Restricted-/Installationshosts und manuellen Marketplace-Upload | Erweiterter EXT-011-Nutzerauftrag; Publisher und MIT bestätigt; [ADR 0006](adr/0006-v1-quality-release.md) |
 
 D-019: Microsoft-Fortsetzungen benötigen einen ausdrücklich ausgewählten Zielroot und dürfen ausschließlich im Fenster dieses Roots laufen; die frühere Bestandsroot-Heuristik aus ADR 0004 entfällt. Beide modularen Neuanlagen erzeugen sofort Modul-MDs, alle schreibenden Projektabläufe eine fehlende README. früherer Microsoft-Integrationsentwurf (entfernt).
+
+D-020: V2 – versionierte Architektur-Spezifikation, ein Gate-Runner für Extension/Konsole/CI, Prozessstart nur im bestätigten Gate-Befehl; [ADR 0007](adr/0007-v2-scope.md), zur Prüfung.
+
+D-021: V2-Nachbesserung – zentrale AL-Regeln, eine Engine für alle Profile, keine Übergabe an `AL: Go!` (der Nutzer legt das Projekt an), Readiness im Gate-Runner, eng begrenzte bestätigte Dokument-Updates; [ADR 0008](adr/0008-v2-remediation.md), zur Prüfung.

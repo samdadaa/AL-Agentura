@@ -1,0 +1,145 @@
+import { ArchitectureSpec } from '../architecture/spec';
+import { moduleDocPath } from '../architecture/documents';
+import { moduleFolder } from '../architecture/planner';
+import { describeMeasurement, Measurement, measure } from './measure';
+import { ProjectIndex } from '../intelligence/index';
+import { gatesFor } from '../quality/gates';
+import { AL_STANDARD_PATH, relevantGuidelines } from '../guidelines';
+import { Ticket } from './ticket';
+
+export const DEFAULT_BUDGET = 60000;
+export interface ContextInput {
+  readonly ticket: Ticket;
+  readonly modules: readonly string[];
+  /** Documentation that may be embedded, keyed by project path. */
+  readonly documents: Readonly<Record<string, string>>;
+  readonly index: ProjectIndex;
+  readonly spec?: ArchitectureSpec;
+  /** Budget in characters. */
+  readonly budget?: number;
+}
+export interface ContextPackage {
+  readonly text: string;
+  readonly included: readonly string[];
+  readonly omitted: readonly { readonly path: string; readonly reason: string }[];
+  readonly missing: readonly string[];
+  readonly warnings: readonly string[];
+  readonly measurement: Measurement;
+  /** Same input before selection (all documents), for a like-for-like comparison. */
+  readonly baseline: Measurement;
+  readonly sourcePaths: readonly string[];
+  readonly usage: ContextUsage;
+}
+export interface Share { readonly files: number; readonly characters: number; }
+export interface ContextUsage {
+  readonly budget: number;
+  /** Embedded documents only; the ticket, headings and path lists are the rest of the package. */
+  readonly mandatory: Share;
+  readonly optional: Share;
+  readonly duplicates: number;
+  readonly droppedForBudget: Share;
+  readonly overflow: number;
+}
+
+export const STANDARD_PATH = 'docs/engineering/CONTROLADDIN_STANDARD.md';
+const BRIDGE_PATH = 'docs/engineering/CONTROLADDIN_BRIDGE.md';
+const UI_WORDS = /\bui\b|\bux\b|oberfläche|dashboard|cockpit|control ?add-?in|bridge|javascript|\bjs\b|\bcss\b|dialog|filter|drill-?down|diagramm|theme/i;
+const SECRET = /-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:password|client[-_]?secret|api[-_]?key|access[-_]?token)["']?\s*[:=]\s*["'][^"'$<{\s]{8,}["']/i;
+const MAX_PATHS = 100;
+
+/** Priority: mandatory rules > ticket > direct dependencies > optional details. */
+export function buildContextPackage(input: ContextInput): ContextPackage {
+  const budget = input.budget ?? DEFAULT_BUDGET;
+  const documents = input.documents, index = input.index;
+  const omitted: { path: string; reason: string }[] = [], missing: string[] = [], warnings: string[] = [], included: string[] = [];
+  const sections: string[] = [], seenContent = new Set<string>();
+  let used = 0, duplicates = 0;
+  const share = () => ({ files: 0, characters: 0 });
+  const shares = { mandatory: share(), optional: share(), dropped: share() };
+  const count = (target: { files: number; characters: number }, content: string) => { target.files++; target.characters += [...content].length; };
+
+  const selected = [...new Set(input.modules)].map(key => {
+    const spec = input.spec?.modules.find(module => module.id === key || module.name === key);
+    const found = index.modules.find(module => module.name === (spec?.name ?? key));
+    if (!spec && !found) missing.push(`Modul ${key}`);
+    return { key, spec, folder: spec ? moduleFolder(input.spec!, spec) : found?.path };
+  });
+  const dependencies = [...new Set(selected.flatMap(item => item.spec?.dependsOn ?? []))]
+    .map(key => input.spec!.modules.find(module => module.id === key)!).filter(module => !selected.some(item => item.spec?.id === module.id));
+
+  const addInUi = index.addIns.length > 0 && (UI_WORDS.test(`${input.ticket.title}\n${input.ticket.body}`) ||
+    selected.some(item => item.folder && index.addIns.some(addIn => addIn.file.startsWith(`${item.folder}/`))));
+
+  const embed = (path: string, mandatory: boolean) => {
+    const content = documents[path];
+    if (content === undefined) { missing.push(path); if (mandatory) warnings.push(`Pflichtquelle fehlt: ${path}`); return; }
+    if (seenContent.has(content)) { duplicates++; omitted.push({ path, reason: 'Inhaltsgleich bereits enthalten.' }); return; }
+    if (SECRET.test(content)) { omitted.push({ path, reason: 'Mögliches Geheimnis; nicht übernommen.' }); warnings.push(`Mögliches Geheimnis in ${path}.`); return; }
+    if (!mandatory && used + content.length > budget) { count(shares.dropped, content); omitted.push({ path, reason: 'Budget erreicht; bei Bedarf direkt lesen.' }); return; }
+    count(mandatory ? shares.mandatory : shares.optional, content);
+    seenContent.add(content); used += content.length; included.push(path);
+    sections.push(`## Quelle: ${path}${mandatory ? ' (Pflicht)' : ''}\n\n${content.trim()}\n`);
+  };
+
+  embed('AGENTS.md', true);
+  // AL rules and project conventions are never traded against the budget.
+  const topics = relevantGuidelines(`${input.ticket.title}\n${input.ticket.body}`);
+  embed(AL_STANDARD_PATH, true);
+  if (documents[AL_STANDARD_PATH] === undefined) warnings.push('AL-Entwicklungsstandard fehlt: über „Improve Project“ ergänzen.');
+  for (const path of ['docs/CONVENTIONS.md', ...(documents[AL_STANDARD_PATH] === undefined ? [] : topics)]) embed(path, true);
+  if (topics.some(path => path.endsWith('SECURITY.md'))) embed('docs/SECURITY.md', false);
+  if (addInUi) {
+    if (documents[STANDARD_PATH] !== undefined) embed(STANDARD_PATH, true);
+    else { missing.push(STANDARD_PATH); warnings.push('ControlAddIn ohne Regelprofil: über „Improve Project“ ergänzen.'); }
+  }
+  const many = (input.ticket.ids?.length ?? 0) > 1;
+  const ticketSection = many ? `## Tickets (${input.ticket.ids!.length}): ${input.ticket.ids!.join(', ')}\n\n${input.ticket.body}\n`
+    : `## Ticket ${input.ticket.id}: ${input.ticket.title}\n\n${input.ticket.body}\n`;
+  used += ticketSection.length;
+  sections.push(ticketSection);
+  for (const item of selected) if (item.spec) embed(moduleDocPath(item.spec), false);
+  for (const module of dependencies) embed(moduleDocPath(module), false);
+  for (const path of ['docs/QUALITY.md', ...(addInUi ? [BRIDGE_PATH] : []), 'docs/PROJECT.md', 'docs/INTERFACES.md', 'docs/ARCHITECTURE.md']) {
+    if (documents[path] !== undefined) embed(path, false);
+  }
+
+  const folders = [...selected.map(item => item.folder), ...dependencies.map(module => moduleFolder(input.spec!, module))].filter(Boolean) as string[];
+  const inScope = (file: string) => !folders.length || folders.some(folder => file.startsWith(`${folder}/`));
+  const sources = [...new Set([...index.objects.map(object => object.file), ...index.modules.flatMap(module => module.files)])].filter(inScope).sort();
+  if (sources.length > MAX_PATHS) omitted.push({ path: `${sources.length - MAX_PATHS} weitere Quelldateien`, reason: 'Liste auf 100 Pfade begrenzt.' });
+  const sourcePaths = sources.slice(0, MAX_PATHS);
+  const words = selected.map(item => item.folder?.split('/').at(-1)?.toLowerCase()).filter(Boolean) as string[];
+  const tests = index.tests.filter(file => !words.length || words.some(word => file.toLowerCase().includes(word))).slice(0, 20);
+  const gates = input.spec ? gatesFor(input.spec).gates.filter(gate => gate.required) : [];
+  const objects = index.objects.filter(object => sourcePaths.includes(object.file)).slice(0, MAX_PATHS);
+  if (objects.length) sections.push(['## Betroffene AL-Objekte', '', ...objects.map(object => `- ${object.type} ${object.id ?? ''} ${object.name}${object.extends ? ` (erweitert ${object.extends})` : ''} – ${object.file}`), ''].join('\n'));
+  // Only findings about files in scope (or app-wide ones) belong to this ticket.
+  const issues = index.issues.filter(issue => !issue.path || sourcePaths.includes(issue.path) || /(^|\/)app\.json$/.test(issue.path)).slice(0, 20);
+  if (issues.length) sections.push(['## Bekannte Hinweise aus der Analyse', '', ...issues.map(issue => `- ${issue.path || '.'}: ${issue.message.replace(/ \(auch ([^)]+)\)/, (match, other: string) => (sourcePaths.includes(other) ? match : ' (auch außerhalb des Ticket-Umfangs)'))}`), ''].join('\n'));
+  sections.push(['## Gezielt lesen (Pfade, Inhalt nicht kopiert)', '', ...(sourcePaths.length ? sourcePaths.map(path => `- ${path}`) : ['- Keine Quelldateien zugeordnet.']),
+    ...(tests.length ? ['', '### Tests', ...tests.map(path => `- ${path}`)] : []),
+    ...(gates.length ? ['', '### Pflichtgates', ...gates.map(gate => `- ${gate.id}: ${gate.title}`)] : []), ''].join('\n'));
+
+  const header = ['# Kontextpaket', '',
+    many ? `Auftrag: Bearbeite ausschließlich diese ${input.ticket.ids!.length} Tickets, in dieser Reihenfolge und selbstständig ohne Zwischenabnahmen: ${input.ticket.ids!.join(', ')}. Prüfe zuerst den Bestand, implementiere, führe die Pflichtgates aus, dokumentiere die Nachweise je Ticket und halte bei Scope-Konflikten an.`
+      : `Auftrag: Bearbeite ausschließlich Ticket ${input.ticket.id}. Prüfe zuerst den Bestand, implementiere, führe die Pflichtgates aus, dokumentiere die Nachweise und halte bei Scope-Konflikten an.`,
+    ...(omitted.length ? ['', 'Ausgelassen:', ...omitted.map(item => `- ${item.path}: ${item.reason}`)] : []),
+    ...(missing.length ? ['', 'Fehlend/unbekannt:', ...missing.map(item => `- ${item}`)] : []), ''].join('\n');
+  const text = [header, ...sections].join('\n');
+  if (text.length > budget) warnings.push(`Budget von ${budget} Zeichen überschritten (${text.length}); Pflichtinhalte werden nie gekürzt.`);
+  const usage = { budget, mandatory: shares.mandatory, optional: shares.optional, duplicates, droppedForBudget: shares.dropped, overflow: Math.max(0, text.length - budget) };
+  return { text, included, omitted, missing, warnings, usage, measurement: { ...measure([text]), files: included.length }, baseline: measure([...Object.values(documents), input.ticket.body]), sourcePaths };
+}
+
+export function describeContext(value: ContextPackage): readonly string[] {
+  const { usage } = value;
+  const part = (item: Share) => `${item.files} Dateien, ${item.characters} Zeichen`;
+  return [`Paket: ${describeMeasurement(value.measurement)}`,
+    `Pflichtregeln (nie gekürzt): ${part(usage.mandatory)}`,
+    `Optionale Quellen: ${part(usage.optional)}`,
+    `Doppelte Inhalte übersprungen: ${usage.duplicates}`,
+    `Wegen Budget ausgelassen: ${part(usage.droppedForBudget)}`,
+    `Budget: ${usage.budget} Zeichen, ${usage.overflow ? `überschritten um ${usage.overflow}` : 'eingehalten'}`,
+    'Tatsächlicher Tokenverbrauch: unbekannt (wird nicht gemessen).',
+    `Zum Vergleich alle Dokumente: ${describeMeasurement(value.baseline)} – keine nachgewiesene Einsparung.`];
+}

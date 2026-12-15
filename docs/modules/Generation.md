@@ -47,3 +47,6 @@ Die exklusive Sperre unterstützt auch `vscode-userdata:` als lokalen Desktop-Pr
 
 ## Fehlerkorrektur Neuanlage (02.11.2026)
 Beide modularen Neuanlagewege rendern ausgewählte Module über `renderNewModuleDocumentation` aus der deklarativen Modulvorlage: `docs/modules/details/src/<Modul>.md` und verlinkter Index, keine behauptete Fachsemantik. Elternpfade werden vor Dateien erstellt. Microsofts Writer wird nur im ausdrücklich gebundenen Projektroot aufgerufen. [ADR 0007](../architecture/adr/0007-bound-project-completion.md).
+
+## V2 (2.0, zur Prüfung)
+Alle Profile laufen über `core/architecture`. `generation/completeALProject.ts` ergänzt ein vom Nutzer angelegtes AL-Projekt; `generation/updateDocuments.ts` ist der einzige Writer für bestätigte Updates erzeugter Dokumente ([ADR 0008](../architecture/adr/0008-v2-remediation.md)).

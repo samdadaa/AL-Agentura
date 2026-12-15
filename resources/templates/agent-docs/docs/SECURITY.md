@@ -9,7 +9,7 @@
 
 ## Geheimnisse und Konfiguration
 
-- Keine Passwörter, Client Secrets, Tokens, Verbindungsschlüssel oder echte Tenant-Zugangsdaten in `AGENTS.md`, `TODO.md`, `launch.json`, AL-Code oder Git.
+- Keine Passwörter, Client Secrets, Tokens, Verbindungsschlüssel oder echte Tenant-Zugangsdaten in `AGENTS.md`, `TODO.md`, `.vscode/launch.json`, AL-Code oder Git.
 - Secrets in zugelassenen sicheren Mechanismen verwalten; konkrete Plattform-/API-Eignung und Richtlinien vor Einsatz prüfen.
 - Sandbox und Production strikt unterscheiden. Deployment, Datenmigration, Batch-Korrekturen und Massenbuchungen nie ohne expliziten Auftrag.
 

@@ -61,7 +61,7 @@ test('Malformed JSON, shapes, unknown fields and incompatible versions are rejec
     assert.throws(() => validateManifest({ ...manifest(), version }), TemplateValidationError);
   }
   rejection(() => validateManifest({ ...manifest(), inherit: 'something' }), 'schema');
-  rejection(() => loadManifest(read('../../templates/al-standard/manifest.json')), 'version');
+  rejection(() => loadManifest(read('../../tests/fixtures/legacy/root-al-standard-manifest.json')), 'version');
   rejection(() => validateManifest({ ...manifest(), variables: {} }), 'schema');
   rejection(() => validateManifest({ ...manifest(), entries: [{}] }), 'schema');
 });

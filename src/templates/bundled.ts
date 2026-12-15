@@ -3,6 +3,7 @@ import { EXISTING_DOCUMENT_TOKENS, ExistingDocumentationTemplates, loadExistingD
 import { ProfileCatalog, TemplateManifest } from '../core/templateModels';
 import { resolveProfile } from '../core/profileValidation';
 import { loadManifest, loadProfileCatalog } from './catalog';
+import { ArchitectureTemplates, TEMPLATE_FILES, templateSegments } from '../core/architecture/generate';
 
 export interface BundledTemplates {
   readonly catalog: ProfileCatalog;
@@ -10,6 +11,7 @@ export interface BundledTemplates {
   readonly gitignore: string;
   readonly existingDocs: ExistingDocumentationTemplates;
   readonly agentDocs: Readonly<Record<string, string>>;
+  readonly architecture: ArchitectureTemplates;
 }
 
 export async function loadBundledTemplates(extensionUri: vscode.Uri): Promise<BundledTemplates> {
@@ -42,5 +44,7 @@ export async function loadBundledTemplates(extensionUri: vscode.Uri): Promise<Bu
   const existingContents: Record<string, string> = {};
   for (const id of Object.keys(EXISTING_DOCUMENT_TOKENS)) existingContents[id] = await read('existing-project', `${id}.md`);
   const existingDocs = loadExistingDocumentationTemplates(await read('existing-project', 'version.json'), existingContents);
-  return { catalog, manifests, gitignore: await read('al.gitignore'), agentDocs, existingDocs };
+  const files: Record<string, string> = {};
+  for (const id of TEMPLATE_FILES) files[id] = await read(...templateSegments(id));
+  return { catalog, manifests, gitignore: await read('al.gitignore'), agentDocs, existingDocs, architecture: { version: '1.0', files } };
 }
