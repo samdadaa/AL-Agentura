@@ -29,7 +29,7 @@ export function validateExistingProjectPlan(plan: ExistingProjectPlan): void {
     if (!['create', 'skip', 'conflict'].includes(item.action) || !['file', 'directory'].includes(item.kind) ||
         item.targetUri !== vscode.Uri.joinPath(root, ...item.relativePath.split('/')).toString() ||
         (item.action === 'create' && item.kind === 'file' && (typeof item.content !== 'string' ||
-          /\.al$/i.test(item.relativePath) || ['app.json', '.vscode/launch.json'].includes(pathKey(item.relativePath)))))
+          (!plan.newProject && /\.al$/i.test(item.relativePath)) || ['app.json', '.vscode/launch.json'].includes(pathKey(item.relativePath)))))
       throw new NewProjectError('Ungültiger Bestandsplan; keine AL- oder Konfigurationsdateien erzeugen.');
   }
 }

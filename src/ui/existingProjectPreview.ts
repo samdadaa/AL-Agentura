@@ -1,6 +1,9 @@
 import * as vscode from 'vscode';
 import { ExistingProjectPlan } from '../generation/existingProjectPlan';
 import { ExistingProjectResult } from '../generation/applyExistingProject';
+import { PreviewDocument } from '../core/preview/html';
+import { buildPreviewTree } from '../core/preview/tree';
+import { showPlanPreview } from './planPreview';
 
 export function existingProjectPreviewText(plan: ExistingProjectPlan): string {
   const sections = [
@@ -17,20 +20,20 @@ export function existingProjectPreviewText(plan: ExistingProjectPlan): string {
     '\n\nBestehende Inhalte bleiben unverändert. Bei Konflikten erfolgt keine Anlage.\n';
 }
 
-export async function confirmExistingProject(plan: ExistingProjectPlan): Promise<boolean> {
-  const document = await vscode.workspace.openTextDocument({ language: 'plaintext', content: existingProjectPreviewText(plan) });
-  await vscode.window.showTextDocument(document, { preview: true });
-  if (plan.operations.some(item => item.action === 'conflict')) {
-    void vscode.window.showWarningMessage('AL Agentura: Konflikte in der Vorschau. Keine Änderungen; betroffene Pfade zuerst prüfen.');
-    return false;
-  }
-  if (!plan.operations.some(item => item.action === 'create')) {
-    void vscode.window.showInformationMessage('AL Agentura: Keine fehlenden Einträge. Vorhandene Dateien bleiben unverändert.');
-    return false;
-  }
-  return await vscode.window.showWarningMessage(
-    `${plan.operations.filter(item => item.action === 'create').length} fehlende Einträge anlegen? Bestehende Dateien bleiben unverändert.`,
-    { modal: true }, 'Fehlende Dateien anlegen') === 'Fehlende Dateien anlegen';
+export function existingProjectPreviewDocument(plan: ExistingProjectPlan): PreviewDocument {
+  const tree = buildPreviewTree(plan);
+  const blocked = tree.counts.conflict ? 'Konflikte im Plan: keine Änderungen möglich. Betroffene Pfade zuerst prüfen.' :
+    !tree.counts.create ? 'Keine fehlenden Einträge: nichts anzulegen.' : undefined;
+  return {
+    title: 'AL Agentura: Bestandsprojekt ergänzen', target: plan.rootUri, mode: plan.profileId,
+    warnings: ['Bestehende Inhalte bleiben unverändert.'], openIssues: plan.openIssues,
+    tree, confirmLabel: 'Fehlende Dateien anlegen', ...(blocked ? { blocked } : {})
+  };
+}
+
+/** A blocked plan is still shown; its confirm button is disabled. */
+export function confirmExistingProject(plan: ExistingProjectPlan): Promise<boolean> {
+  return showPlanPreview(existingProjectPreviewDocument(plan));
 }
 
 export async function presentExistingProjectResult(result: ExistingProjectResult): Promise<void> {
@@ -42,5 +45,5 @@ export async function presentExistingProjectResult(result: ExistingProjectResult
     return;
   }
   void vscode.window.showInformationMessage(`AL Agentura: ${result.createdPaths.length} Einträge angelegt, ${result.skippedPaths.length} übersprungen. ` +
-    `${result.openIssues.length} offene Prüfpunkte (siehe Vorschau, docs/GAPS.md und AGENT_INITIALIZATION.md). Bestehende Dateien unverändert.`);
+    `${result.openIssues.length} offene Prüfpunkte (siehe docs/GAPS.md und AGENT_INITIALIZATION.md). Bestehende Dateien unverändert.`);
 }

@@ -1,3 +1,5 @@
+> Historisches Dokument. Aktueller Auftrag und Stand: [TODO2.md](../TODO2.md) und [TODO2_FIX.md](../TODO2_FIX.md).
+
 > **Historischer Nachweis:** Dieses Dokument beschreibt ältere Entwicklungsschritte. Verbindlich für Version 1.0.4 sind `README.md`, `docs/operations/MARKETPLACE.md` und `docs/architecture/ARCHITECTURE.md`. Microsoft-Autointegration wurde entfernt.
 
 # AL Agentura – Konzept und Entwicklungsroadmap

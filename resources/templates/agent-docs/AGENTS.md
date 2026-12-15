@@ -6,12 +6,13 @@
 
 1. `AGENTS.md` vollständig lesen.
 2. `app.json` lesen, sofern vorhanden: App-ID, Name, Publisher, Version, Runtime, ID-Bereiche und Dependencies prüfen. Falls nicht vorhanden, Konfiguration als **Zu prüfen** markieren; keine Werte erfinden.
-3. `README.md` (falls vorhanden), `docs/PROJECT.md`, `docs/ARCHITECTURE.md`, `docs/CONVENTIONS.md`, `docs/SECURITY.md` und `docs/TESTS.md` lesen.
-4. `docs/modules/INDEX.md` und die zum Auftrag gehörigen Moduldateien prüfen; reale AL-Objekte, Events, Tests und bestehende Muster zuerst untersuchen.
-5. `TODO.md` lesen. **Nur das vom Menschen ausdrücklich ausgewählte Ticket bearbeiten.** Wenn kein Ticket eindeutig genannt wurde: rückfragen. Kein eigenmächtiges Abarbeiten weiterer Tickets.
-6. Vor Änderungen Ziel, betroffene Dateien, Risiken, unbekannte fachliche Anforderungen und Testweg festhalten. Bei widersprüchlichen Anforderungen rückfragen.
-7. Änderungen minimal, nachvollziehbar und passend zum bestehenden Projekt durchführen.
-8. Tatsächlich ausgeführte Tests, Ergebnisse, nicht mögliche Prüfungen und verbleibende Risiken dokumentieren. Ticket höchstens auf `Zur Prüfung` setzen; `Erledigt` nur nach ausdrücklicher menschlicher Abnahme.
+3. Verbindlich vor jeder AL-Änderung: [`docs/engineering/AL_STANDARD.md`](docs/engineering/AL_STANDARD.md) (Kernregeln immer, Themendateien passend zur Aufgabe).
+4. `README.md` (falls vorhanden), `docs/PROJECT.md`, `docs/ARCHITECTURE.md`, `docs/CONVENTIONS.md`, `docs/SECURITY.md` und `docs/TESTS.md` lesen.
+5. `docs/modules/INDEX.md` und die zum Auftrag gehörigen Moduldateien prüfen; reale AL-Objekte, Events, Tests und bestehende Muster zuerst untersuchen.
+6. `TODO.md` lesen. **Nur das vom Menschen ausdrücklich ausgewählte Ticket bearbeiten.** Wenn kein Ticket eindeutig genannt wurde: rückfragen. Kein eigenmächtiges Abarbeiten weiterer Tickets.
+7. Vor Änderungen Ziel, betroffene Dateien, Risiken, unbekannte fachliche Anforderungen und Testweg festhalten. Bei widersprüchlichen Anforderungen rückfragen.
+8. Änderungen minimal, nachvollziehbar und passend zum bestehenden Projekt durchführen.
+9. Tatsächlich ausgeführte Tests, Ergebnisse, nicht mögliche Prüfungen und verbleibende Risiken dokumentieren. Ticket höchstens auf `Zur Prüfung` setzen; `Erledigt` nur nach ausdrücklicher menschlicher Abnahme.
 
 ## 2. Nicht verhandelbare Sicherheitsgrenzen
 

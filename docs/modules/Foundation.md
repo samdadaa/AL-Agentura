@@ -17,3 +17,6 @@ Node-Tests prüfen Aktivierung, Entsorgung, wiederholten Aufruf, Abbruch und Feh
 ## Microsoft-Create-Project-Korrektur (01.11.2026, zur Prüfung)
 
 [ADR 0004](../architecture/adr/0004-automatic-microsoft-completion.md) präzisiert die Bestätigungspflicht nur für diesen Nutzerauftrag. [Prüfbericht und Grenzen](../quality/MICROSOFT-AL-WORKFLOW.md). `package.json` verwendet das bestehende `assets/Logo.png` als Extension-Icon; Paketinhalt lokal geprüft.
+
+## V2 (2.0, zur Prüfung)
+Weitere Commands: Complete AL Project, Check Readiness, Improve, Preview, Context, Drift, Gates, FinOps, Start. Programme starten ausschließlich aus `commands/qualityGates.ts`.

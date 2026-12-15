@@ -1,0 +1,83 @@
+import { ArchitectureSpec } from '../architecture/spec';
+
+/** Matches the contract of resources/templates/v2/harness/run.mjs (version 1). */
+export interface Gate {
+  readonly id: string;
+  readonly title: string;
+  readonly type: 'builtin' | 'command' | 'manual';
+  readonly required: boolean;
+  readonly scope: string;
+  readonly check?: string;
+  readonly command?: readonly string[] | null;
+  /** What a pass proves; 'text' checks never prove that AL compiles. */
+  readonly kind?: 'symbols' | 'compiler' | 'analyzer' | 'test';
+  readonly dependsOn?: readonly string[];
+  readonly requiresPaths?: readonly string[];
+  readonly timeoutSeconds?: number;
+  readonly sandbox?: { readonly type: string; readonly name: string };
+  readonly hint?: string;
+}
+export interface HarnessConfig { readonly schemaVersion: 1; readonly allowedExecutables: readonly string[]; readonly gates: readonly Gate[]; }
+
+const builtin = (id: string, title: string, scope: string, required = true): Gate => ({ id, title, type: 'builtin', check: id, required, scope });
+const manual = (id: string, title: string, rules: string): Gate => ({ id, title, type: 'manual', required: true, scope: 'ControlAddIn',
+  hint: `Nach ${rules} prüfen und in harness/evidence/manual.json mit Fingerprint festhalten.` });
+
+/** Selected capabilities decide which gates exist; nothing is configured as passing by default. */
+export function gatesFor(spec: ArchitectureSpec): HarnessConfig {
+  const gates: Gate[] = [
+    builtin('spec', 'Spec/Struktur-Integrität', 'Projekt'),
+    builtin('app-json', 'app.json', 'AL'),
+    builtin('al-ids', 'Objekt-IDs', 'AL'),
+    builtin('dependencies', 'Abhängigkeiten', 'AL'),
+    builtin('separation', 'Trennung App/Test', 'AL'),
+    builtin('nested-app', 'Keine verschachtelten Apps', 'AL'),
+    builtin('naming', 'Namensregeln und Affix', 'AL'),
+    builtin('guidelines', 'AL-Regeln vorhanden', 'Projekt'),
+    builtin('references', 'Verweise und Ressourcen', 'Projekt'),
+    builtin('secrets', 'Secrets und .env', 'Projekt')
+  ];
+  const interactive = spec.controlAddIn.interactive;
+  const addIn = spec.features.includes('controladdin');
+  if (spec.apps.some(app => app.al)) gates.push({ ...builtin('symbols', 'Symbolpakete', 'AL'), kind: 'symbols' });
+  // Test apps need the built app as a symbol package, so they come last.
+  const ordered = [...spec.apps].sort((a, b) => Number(a.role === 'test') - Number(b.role === 'test'));
+  const builds: string[] = [];
+  for (const app of ordered) {
+    const root = app.path || '.';
+    const at = (file: string) => (app.path ? `${app.path}/${file}` : file);
+    const test = app.role === 'test';
+    const caches = [at('.alpackages'), ...(app.dependsOn?.length ? ['.output/build'] : [])].join(',');
+    const compile = (folder: string) => ['dotnet', '${al:alc}', `/project:${root}`, `/packagecachepath:${caches}`, `/out:.output/${folder}/${app.id}.app`];
+    const dependsOn = (app.dependsOn ?? []).map(id => `al-build-${id}`);
+    const common = { type: 'command' as const, required: true, scope: `App ${app.id}`, requiresPaths: [at('app.json'), at('.alpackages')], timeoutSeconds: 900,
+      hint: 'AL Language installieren und Symbole laden; „AL Agent: Check Readiness“ zeigt, was fehlt.' };
+    gates.push({ ...common, id: `al-build-${app.id}`, title: `AL-Build ${app.name}`, kind: 'compiler', command: compile('build'), ...(dependsOn.length ? { dependsOn } : {}) });
+    const cops = ['CodeCop', 'UICop', ...(test ? [] : spec.distribution === 'pte' ? ['PerTenantExtensionCop'] : spec.distribution === 'appsource' ? ['AppSourceCop'] : [])];
+    gates.push({ ...common, id: `al-analyzers-${app.id}`, title: `AL-Analyzer ${app.name}`, kind: 'analyzer',
+      command: [...compile('analysis'), `/analyzer:\${al:analyzers:${cops.join(',')}}`], dependsOn: [`al-build-${app.id}`] });
+    builds.push(`al-build-${app.id}`);
+  }
+  if (spec.features.includes('test-app')) {
+    gates.push({ id: 'al-tests', title: 'AL-Tests in Sandbox', type: 'command', kind: 'test', required: true, scope: 'Test-App', command: null,
+      ...(builds.length ? { dependsOn: builds } : {}), sandbox: { type: 'Sandbox', name: 'YOUR_SANDBOX_NAME' }, timeoutSeconds: 1800,
+      hint: 'Verifizierte Sandbox benennen und einen nachgewiesenen Testbefehl eintragen. Keine automatische Publikation.' });
+  }
+  if (addIn) {
+    gates.push({ ...builtin('js-syntax', 'JavaScript-Syntax', 'ControlAddIn'), timeoutSeconds: 120 }, builtin('bridge', 'AL-JS-Bridge-Vertrag', 'ControlAddIn'));
+    if (spec.features.includes('ui-tests') && interactive) {
+      gates.push({ id: 'ui-mock', title: 'UI-, Bridge- und CSS-Tests (Mock)', type: 'command', required: true, scope: 'ControlAddIn',
+        command: ['node', '--test', 'harness/ui/core.test.mjs', 'harness/ui/ui.test.mjs', 'harness/ui/css.test.mjs'], timeoutSeconds: 300 });
+    }
+    gates.push(manual('ui-theme', 'Theme und Kontrast', 'CA-02'), manual('bc-bridge-lifecycle', 'Bridge-Lifecycle im BC-Client', 'CA-10'),
+      manual('bc-permissions', 'Berechtigungsgrenzen', 'CA-09'));
+    if (interactive) {
+      gates.push(manual('ui-focus-resize', 'Fokusmodus und Resize', 'CA-03'), manual('ui-navigation', 'Navigation und Scroll', 'CA-04'),
+        manual('ui-filter-drilldown', 'Filter und Drilldown', 'CA-05'), manual('ui-dialogs', 'Dialog-Schutz', 'CA-06'),
+        manual('ui-states', 'Loading/Empty/Error und Tooltips', 'CA-07'), manual('ui-performance', 'Performance mit Testdaten', 'CA-08'));
+    }
+  } else if (spec.features.includes('ui-tests')) {
+    gates.push({ id: 'ui-manual', title: 'AL-Seiten prüfen', type: 'manual', required: true, scope: 'UI', hint: 'Seitenabläufe im BC-Client prüfen.' });
+  }
+  return { schemaVersion: 1, allowedExecutables: ['node', 'dotnet'], gates };
+}

@@ -1,5 +1,7 @@
 # AL-Konventionen — {{PROJECT_NAME}}
 
+> Die ausführlichen, verbindlichen Regeln stehen im [AL-Entwicklungsstandard](engineering/AL_STANDARD.md). Diese Datei hält die Festlegungen dieses Projekts.
+
 > Erst vorhandene AL-Dateien und `app.json` prüfen. Die folgenden Werte sind **Default-Empfehlungen** aus AL Guidelines, kein Auftrag zur nachträglichen Umstrukturierung. Projektkonventionen dokumentieren und nur nach Freigabe ändern.
 
 ## 1. Namen und Dateien

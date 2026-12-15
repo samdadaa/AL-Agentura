@@ -24,3 +24,6 @@ Unit-Parserfälle sowie echter Host mit lokalen Fixtures und schreibgeschütztem
 
 ## Modulbelege für Bestandsprojekte (EXT-008, zur Prüfung)
 `core/moduleDocumentation.ts` aggregiert die erfassten Objektordner und AL-Dateipfade zu Kandidaten mit Quelle `directory-structure` / `al-file-paths`. Container `src`/`app` und reine Objektordner werden nicht als fachliche Module erfunden. Dateien werden dem nächsten erkannten Modulpfad zugeordnet, damit verschachtelte Kandidaten keine doppelte Objektzuordnung behaupten. Nur ausgewählte Kandidaten erhalten Gerüste; Index, Erkennungsbericht und Lückenliste enthalten offene Fachfragen. Kein Lesen/Ausführen von AL-Code, keine behauptete Geschäftssemantik. Die ursprünglichen Inspector-Modelle bleiben kompatibel. [ADR 0005](../architecture/adr/0005-existing-project-generation.md).
+
+## V2 (2.0, zur Prüfung)
+`analysis/indexProject.ts` mit `core/intelligence` ergänzt den lesenden Scan um Apps, AL-Objektköpfe, ControlAddIns, Module und Tests. `core/assessment.ts` leitet daraus Befunde mit Begründung ab. Fachsemantik wird weiterhin nicht abgeleitet.

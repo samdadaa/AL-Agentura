@@ -19,7 +19,12 @@ function harness() {
         return { dispose: () => commands.delete(id) };
       }
     },
+    workspace: { registerTextDocumentContentProvider: () => ({ dispose() {} }),
+      createFileSystemWatcher: () => ({ onDidCreate: () => ({ dispose() {} }), onDidChange: () => ({ dispose() {} }), onDidDelete: () => ({ dispose() {} }), dispose() {} }),
+      getConfiguration: () => ({ get: () => undefined }), onDidGrantWorkspaceTrust: () => ({ dispose() {} }) },
+    StatusBarAlignment: { Left: 1 },
     window: {
+      createStatusBarItem: () => ({ show() {}, hide() {}, dispose() {} }),
       createOutputChannel(name) {
         assert.equal(name, 'AL Agentura');
         return { appendLine: line => logs.push(line), dispose: () => disposed++ };
@@ -39,7 +44,7 @@ function harness() {
     cache.set(filename, module);
     const localRequire = id => {
       if (id === 'vscode') return vscode;
-      if (['node:fs/promises', 'node:path', 'node:os', 'node:crypto'].includes(id)) return require(id);
+      if (['node:fs/promises', 'node:path', 'node:os', 'node:crypto', 'node:child_process'].includes(id)) return require(id);
       assert.ok(id.startsWith('.'), `Unexpected dependency: ${id}`);
       return load(path.resolve(path.dirname(filename), `${id}.js`));
     };
@@ -58,8 +63,9 @@ function harness() {
 test('Activation registers the contributed command and releases all resources', () => {
   const h = harness();
   const manifest = require('../package.json');
-  assert.deepEqual([...h.commands.keys()], manifest.contributes.commands.map(c => c.command));
-  assert.equal(h.context.subscriptions.length, 5);
+  assert.deepEqual([...h.commands.keys()].sort(), manifest.contributes.commands.map(c => c.command).sort());
+  // logger + one disposable per command + suggestion provider + pending-project watcher
+  assert.equal(h.context.subscriptions.length, manifest.contributes.commands.length + 3);
   h.context.subscriptions.forEach(d => d.dispose());
   assert.equal(h.commands.size, 0);
   assert.equal(h.disposed(), 1);

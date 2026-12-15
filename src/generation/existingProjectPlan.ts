@@ -6,7 +6,10 @@ import { GenerationPlan } from '../core/templateModels';
 import { BundledTemplates } from '../templates/bundled';
 import { validateRootUri } from '../workspace/resolveWorkspace';
 
-export interface ExistingProjectPlan extends Omit<ExistingProjectDraft, 'operations'>, GenerationPlan {}
+export interface ExistingProjectPlan extends Omit<ExistingProjectDraft, 'operations'>, GenerationPlan {
+  /** Set when completing a project without own AL code; otherwise existing projects never receive AL files. */
+  readonly newProject?: boolean;
+}
 
 export async function prepareExistingProject(root: vscode.Uri, options: ExistingProjectOptions, bundle: BundledTemplates): Promise<ExistingProjectPlan> {
   validateRootUri(root);

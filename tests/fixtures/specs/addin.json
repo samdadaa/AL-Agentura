@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "name": "Reading Workspace",
+  "description": "Interaktives Dashboard",
+  "features": [
+    "controladdin",
+    "harness",
+    "ui-tests",
+    "ci"
+  ],
+  "apps": [
+    {
+      "id": "app",
+      "name": "Reading Workspace",
+      "al": {
+        "appId": "11111111-1111-4111-8111-111111111111",
+        "appName": "Reading Workspace",
+        "publisher": "Synthetic",
+        "version": "1.0.0.0",
+        "runtime": "13.0",
+        "idFrom": 70000,
+        "idTo": 70099
+      }
+    }
+  ]
+}

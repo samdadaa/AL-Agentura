@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "name": "Billing Suite",
+  "description": "Abrechnung",
+  "layout": "modular",
+  "modules": [
+    {
+      "name": "Billing",
+      "layout": "by-object-type",
+      "objectTypes": [
+        "Tables",
+        "Codeunits",
+        "Pages"
+      ],
+      "dependsOn": [
+        "metering",
+        "shared"
+      ]
+    },
+    {
+      "name": "Metering",
+      "layout": "custom",
+      "folders": [
+        "Import",
+        "Validation"
+      ],
+      "dependsOn": [
+        "shared"
+      ]
+    },
+    {
+      "name": "Payments",
+      "layout": "by-object-type",
+      "objectTypes": [
+        "Codeunits"
+      ],
+      "dependsOn": [
+        "billing"
+      ]
+    },
+    {
+      "name": "Shared"
+    }
+  ],
+  "folders": [
+    "tools"
+  ]
+}

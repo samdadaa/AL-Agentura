@@ -9,6 +9,7 @@ export interface InspectionOptions {
   readonly maxEntries?: number;
   readonly maxDepth?: number;
   readonly maxAppJsonBytes?: number;
+  readonly token?: vscode.CancellationToken;
 }
 const EXCLUDED = new Set(['.git', 'node_modules', '.alpackages', '.alcache', '.snapshots']);
 const compare = (a: string, b: string): number => a < b ? -1 : a > b ? 1 : 0;
@@ -27,6 +28,7 @@ export async function inspectProject(root: vscode.Uri, options: InspectionOption
   const entries: ProjectEntry[] = [], issues: ProjectIssue[] = [];
   let scanComplete = true;
   async function visit(uri: vscode.Uri, parent: string, depth: number): Promise<boolean> {
+    if (options.token?.isCancellationRequested) throw new vscode.CancellationError();
     let children: [string, vscode.FileType][];
     try {
       const stat = await vscode.workspace.fs.stat(uri);

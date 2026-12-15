@@ -17,3 +17,4 @@ artifacts/
 .alcache/
 test-results/
 coverage/
+.altestrunner/

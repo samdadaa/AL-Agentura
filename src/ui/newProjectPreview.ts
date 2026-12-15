@@ -1,5 +1,8 @@
 import * as vscode from 'vscode';
 import { NewProjectPlan } from '../workspace/newProject';
+import { PreviewDocument } from '../core/preview/html';
+import { buildPreviewTree } from '../core/preview/tree';
+import { showPlanPreview } from './planPreview';
 
 export function newProjectPreviewText(plan: NewProjectPlan): string {
   return [
@@ -13,11 +16,16 @@ export function newProjectPreviewText(plan: NewProjectPlan): string {
   ].join('\n');
 }
 
-export async function confirmNewProject(plan: NewProjectPlan): Promise<boolean> {
-  const text = newProjectPreviewText(plan);
-  const document = await vscode.workspace.openTextDocument({ content: text, language: 'plaintext' });
-  await vscode.window.showTextDocument(document, { preview: true });
-  return await vscode.window.showWarningMessage('Neuen AL-Workspace mit der angezeigten Struktur anlegen?',
-    { modal: true, detail: `Ziel: ${plan.rootUri}\n${plan.operations.length} neue Einträge. Bestand wird nicht ersetzt.\n` +
-      (plan.hasAppJson ? 'Ausgewählte app.json wird übernommen.' : 'AL-Konfiguration ist noch ausstehend.') }, 'Projekt anlegen') === 'Projekt anlegen';
+export function newProjectPreviewDocument(plan: NewProjectPlan, mode = plan.profileId): PreviewDocument {
+  return {
+    title: `AL Agentura: ${plan.name}`, target: plan.rootUri, mode,
+    warnings: [plan.hasAppJson ? 'app.json wird übernommen bzw. generiert; BC-/Runtime-Kompatibilität separat prüfen.' :
+      'app.json fehlt: nur Workspace-/Strukturvorbereitung, noch keine kompilierbare AL-App.'],
+    openIssues: ['Kein automatischer Aufruf von AL: Go!, keine Zugangsdaten.'],
+    tree: buildPreviewTree(plan), confirmLabel: 'Projekt anlegen'
+  };
+}
+
+export function confirmNewProject(plan: NewProjectPlan, mode?: string): Promise<boolean> {
+  return showPlanPreview(newProjectPreviewDocument(plan, mode));
 }

@@ -2,8 +2,8 @@
   "name": "al-agentura",
   "displayName": "AL Agentura",
   "icon": "assets/Logo.png",
-  "description": "AL project scaffolding and agent-ready documentation for existing Business Central projects",
-  "version": "1.0.4",
+  "description": "Local AL project architecture, ticket context and quality gates for Business Central coding agents",
+  "version": "2.0.0",
   "publisher": "SamerDadah",
   "engines": {
     "vscode": "^1.90.0",
@@ -14,12 +14,27 @@
   ],
   "activationEvents": [
     "onCommand:alAgentura.createProject",
+    "onCommand:alAgentura.analyzeExistingProject",
     "onCommand:alAgentura.setupCurrentProject",
-    "onCommand:alAgentura.openProject"
+    "onCommand:alAgentura.openProject",
+    "onCommand:alAgentura.start",
+    "onCommand:alAgentura.improveProject",
+    "onCommand:alAgentura.previewArchitecture",
+    "onCommand:alAgentura.createContextPackage",
+    "onCommand:alAgentura.checkContextDrift",
+    "onCommand:alAgentura.runQualityGates",
+    "onCommand:alAgentura.finops",
+    "onCommand:alAgentura.completeProject",
+    "onCommand:alAgentura.checkReadiness",
+    "workspaceContains:al-agentura.json"
   ],
   "main": "./out/extension.js",
   "contributes": {
     "commands": [
+      {
+        "command": "alAgentura.completeProject",
+        "title": "AL Agent: Complete AL Project"
+      },
       {
         "command": "alAgentura.createProject",
         "title": "AL Agent: Create Standalone Scaffold"
@@ -35,8 +50,58 @@
       {
         "command": "alAgentura.openProject",
         "title": "AL Agent: Open Project"
+      },
+      {
+        "command": "alAgentura.start",
+        "title": "AL Agent: Start"
+      },
+      {
+        "command": "alAgentura.improveProject",
+        "title": "AL Agent: Improve Project"
+      },
+      {
+        "command": "alAgentura.previewArchitecture",
+        "title": "AL Agent: Preview Architecture"
+      },
+      {
+        "command": "alAgentura.createContextPackage",
+        "title": "AL Agent: Create Context Package"
+      },
+      {
+        "command": "alAgentura.checkContextDrift",
+        "title": "AL Agent: Check Context Drift"
+      },
+      {
+        "command": "alAgentura.runQualityGates",
+        "title": "AL Agent: Run Quality Gates"
+      },
+      {
+        "command": "alAgentura.finops",
+        "title": "AL Agent: FinOps"
+      },
+      {
+        "command": "alAgentura.checkReadiness",
+        "title": "AL Agent: Check Readiness"
       }
-    ]
+    ],
+    "configuration": {
+      "title": "AL Agentura",
+      "properties": {
+        "alAgentura.context.budgetCharacters": {
+          "type": "number",
+          "default": 60000,
+          "minimum": 1000,
+          "scope": "resource",
+          "description": "Zeichenbudget für Kontextpakete. Pflichtregeln werden nie gekürzt; bei Überschreitung wird gewarnt."
+        },
+        "alAgentura.context.watchDrift": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "Veraltete erzeugte Agent-Dokumentation im Hintergrund erkennen und in der Statusleiste anzeigen. Es wird nichts geändert."
+        }
+      }
+    }
   },
   "scripts": {
     "compile": "node scripts/compile.cjs",
@@ -67,7 +132,7 @@
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",
-      "description": "Lesende Projektanalyse und lokale Textdatei-Vorlagen sind im eingeschränkten Modus verfügbar; keine Ausführung fremder Projektbefehle."
+      "description": "Lesende Analyse und lokale Textvorlagen sind im eingeschränkten Modus verfügbar; Quality Gates und andere Programmausführung sind gesperrt."
     }
   },
   "keywords": [
@@ -77,7 +142,10 @@
     "scaffolding",
     "AGENTS.md",
     "coding agents",
-    "AL Guidelines"
+    "AL Guidelines",
+    "ControlAddIn",
+    "quality gates",
+    "context engineering"
   ],
   "bugs": {
     "url": "https://github.com/samdadaa/al-agentura/issues"
@@ -86,7 +154,7 @@
   "license": "MIT",
   "overrides": {
     "@vscode/vsce": {
-      "minimatch": "11.0.1"
+      "minimatch": "11.0.13"
     }
   }
 }

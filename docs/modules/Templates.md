@@ -54,3 +54,6 @@ Legacy-Manifeste ohne `schemaVersion` und andere Schema-Versionen werden ausdrü
 
 ## Ergänzung README und Neumodule (02.11.2026)
 Das gemeinsame Agentenpaket enthält jetzt zehn Dateien einschließlich `README.md` mit `PROJECT_NAME` und redaktionellen Ausfüllplatzhaltern für Einrichtung, Nutzung, Entwicklung, Tests, Support und Lizenz. Neuanlage und Bestands-Setup verwenden dieselbe Vorlage. Vorhandene Dateien werden bewahrt. Die bestehende deklarative Modulvorlage wird auch für ausdrücklich ausgewählte Neumodule verwendet; sofortiger verlinkter Index unter denselben Pfaden wie beim späteren Bestands-Setup. [ADR 0007](../architecture/adr/0007-bound-project-completion.md).
+
+## V2 (2.0, zur Prüfung)
+Zusätzlich zu den V1-Manifesten: `resources/templates/al-guidelines` (Regelstand in `core/guidelines.ts`) und `resources/templates/v2` (ControlAddIn-Starter, Gate-Runner, CI). Änderungen an Regeln erhöhen den Regelstand.

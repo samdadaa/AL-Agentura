@@ -1,0 +1,27 @@
+.ala-shell { --bg: #ffffff; --fg: #1f1f1f; --muted: #595959; --line: #e0e0e0; --accent: #00707a; --hover: #f2f6f6; --error: #a4262c;
+  position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 "Segoe UI", system-ui, sans-serif; }
+.ala-shell[data-theme="dark"] { --bg: #1b1b1b; --fg: #f0f0f0; --muted: #bdbdbd; --line: #3a3a3a; --accent: #4cc2cc; --hover: #262c2c; --error: #ff99a4; }
+.ala-shell.ala-focus { position: fixed; inset: 0; z-index: 10; }
+.ala-nav { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--line); }
+.ala-search { flex: 1 1 200px; min-width: 0; }
+.ala-search, .ala-button { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 4px 12px; }
+.ala-button { cursor: pointer; }
+.ala-button:hover:not(:disabled) { background: var(--hover); }
+.ala-button:disabled { cursor: default; color: var(--muted); }
+.ala-shell :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ala-status { padding: 8px 16px; color: var(--muted); }
+.ala-status[data-state="error"] { color: var(--error); }
+.ala-status .ala-button { margin-left: 12px; }
+.ala-content { flex: 1; min-height: 0; overflow: auto; padding: 0 16px 16px; }
+.ala-pager { display: flex; align-items: center; gap: 12px; padding: 8px 16px; border-top: 1px solid var(--line); }
+.ala-pager:empty { display: none; }
+.ala-table { width: 100%; border-collapse: collapse; }
+.ala-table th { position: sticky; top: 0; background: var(--bg); text-align: left; color: var(--muted); font-weight: 600; }
+.ala-table th, .ala-table td { padding: 8px; border-bottom: 1px solid var(--line); text-align: left; overflow-wrap: break-word; }
+.ala-table tbody tr { cursor: pointer; }
+.ala-table tbody tr:hover { background: var(--hover); }
+.ala-narrow .ala-search { flex-basis: 100%; }
+.ala-backdrop { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, .4); }
+.ala-dialog { position: relative; max-width: min(560px, 92%); max-height: 88%; overflow: auto; padding: 24px; border-radius: 8px; background: var(--bg); color: var(--fg); }
+.ala-close { position: absolute; top: 8px; right: 8px; }
+@media (prefers-reduced-motion: reduce) { .ala-shell * { animation: none !important; transition: none !important; } }

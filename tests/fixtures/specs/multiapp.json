@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "name": "Multi Solution",
+  "layout": "modular",
+  "features": [
+    "test-app",
+    "api"
+  ],
+  "apps": [
+    {
+      "id": "core",
+      "name": "Multi Core",
+      "path": "core"
+    },
+    {
+      "id": "ext",
+      "name": "Multi Extension",
+      "path": "ext",
+      "dependsOn": [
+        "core"
+      ]
+    },
+    {
+      "id": "test",
+      "name": "Multi Test",
+      "path": "test",
+      "role": "test",
+      "dependsOn": [
+        "core",
+        "ext"
+      ]
+    }
+  ],
+  "modules": [
+    {
+      "name": "Ledger",
+      "app": "core"
+    },
+    {
+      "name": "Portal",
+      "app": "ext",
+      "dependsOn": [
+        "ledger"
+      ]
+    }
+  ]
+}

@@ -6,6 +6,7 @@ const vscode = require('vscode');
 const { loadBundledTemplates } = require('../../out/templates/bundled');
 const { prepareNewProject, readAppJsonSource } = require('../../out/workspace/newProject');
 const { createNewProject } = require('../../out/generation/createNewProject');
+const driver = require('./preview-driver.cjs');
 
 exports.run = async function (extension) {
   assert.equal(vscode.workspace.workspaceFolders, undefined, 'Host has no open workspace');
@@ -50,14 +51,7 @@ exports.run = async function (extension) {
       if (config.stopAt === step) return undefined;
       return items.find(item => step === 'profile' ? item.profile === (config.profile ?? 'standard') : step === 'launch' ? item.include === !!config.launch : config.copyApp ? item.copyApp : item.createApp === !!config.generateApp);
     };
-    vscode.window.showWarningMessage = async () => {
-      confirmations++;
-      if (config.lateConflict) {
-        await vscode.workspace.fs.createDirectory(root);
-        await vscode.workspace.fs.writeFile(vscode.Uri.joinPath(root, 'foreign.txt'), Buffer.from('foreign'));
-      }
-      return config.stopAt === 'confirm' ? undefined : 'Projekt anlegen';
-    };
+    vscode.window.showWarningMessage = async () => undefined;
     vscode.window.showInformationMessage = async message => { messages.push(message); return config.open ? 'Workspace öffnen' : 'Später'; };
     vscode.window.showErrorMessage = async message => { errors.push(message); return undefined; };
     vscode.window.showTextDocument = async document => { editors.push(document.uri.toString()); return {}; };
@@ -65,14 +59,26 @@ exports.run = async function (extension) {
       if (id === 'vscode.openFolder') { opens.push(args); return undefined; }
       return original.execute(id, ...args);
     };
-    const result = await original.execute('alAgentura.createProject');
+    const restore = driver.install(async () => {
+      confirmations++;
+      if (config.lateConflict) {
+        await vscode.workspace.fs.createDirectory(root);
+        await vscode.workspace.fs.writeFile(vscode.Uri.joinPath(root, 'foreign.txt'), Buffer.from('foreign'));
+      }
+      return config.stopAt === 'confirm' ? 'close' : 'confirm';
+    });
+    let result;
+    try { result = await original.execute('alAgentura.createProject'); }
+    finally { restore(); }
     return { result, parent, root, messages, errors, editors, opens, confirmations };
   }
   try {
     const standard = await wizard({ name: 'Standard', open: true });
     assert.equal(standard.result.status, 'created', JSON.stringify(standard.result));
     assert.equal(standard.result.hasAppJson, false);
-    assert.equal((await vscode.workspace.fs.readDirectory(vscode.Uri.joinPath(standard.root, 'src'))).length, 14);
+    // Since 2.0 every profile runs through the architecture engine and creates only the folders it needs.
+    assert.deepEqual((await vscode.workspace.fs.readDirectory(vscode.Uri.joinPath(standard.root, 'src'))).map(([name]) => name).sort(), ['Codeunits', 'Pages', 'PermissionSets', 'Tables']);
+    assert.ok(await vscode.workspace.fs.stat(vscode.Uri.joinPath(standard.root, 'docs/engineering/AL_STANDARD.md')));
     await assert.rejects(() => vscode.workspace.fs.stat(vscode.Uri.joinPath(standard.root, 'app.json')));
     const workspace = vscode.Uri.joinPath(standard.root, 'Standard.code-workspace');
     assert.deepEqual(JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(workspace)).toString()).folders, [{ path: '.' }]);
@@ -81,20 +87,19 @@ exports.run = async function (extension) {
     assert.equal(standard.opens[0][1], true);
     assert.ok(standard.editors.some(uri => uri.includes('GETTING_STARTED.md')));
     assert.match(standard.messages.at(-1), /AL-Konfiguration noch ausstehend/);
-    const modular = await wizard({ name: 'Modular', profile: 'modular', copyApp: true });
+    // The command is structure-only by design (V1.0.4): no app.json is asked for.
+    const modular = await wizard({ name: 'Modular', profile: 'modular' });
     assert.equal(modular.result.status, 'created');
-    assert.equal(modular.result.hasAppJson, true);
+    assert.equal(modular.result.hasAppJson, false);
     assert.deepEqual((await vscode.workspace.fs.readDirectory(vscode.Uri.joinPath(modular.root, 'src'))).map(([name]) => name).sort(), ['Purchasing', 'Sales']);
-    assert.equal(Buffer.from(await vscode.workspace.fs.readFile(vscode.Uri.joinPath(modular.root, 'app.json'))).toString('utf8'), appContent);
-    assert.equal(Buffer.from(await vscode.workspace.fs.readFile(source)).toString('utf8'), appContent);
     for (const name of ['Sales', 'Purchasing']) {
-      assert.match(Buffer.from(await vscode.workspace.fs.readFile(vscode.Uri.joinPath(modular.root, `docs/modules/details/src/${name}.md`))).toString(), new RegExp(`Modul: ${name}`));
+      assert.match(Buffer.from(await vscode.workspace.fs.readFile(vscode.Uri.joinPath(modular.root, `docs/modules/${name.toLowerCase()}.md`))).toString(), new RegExp(`Modul: ${name}`));
     }
     for (const root of [standard.root, modular.root]) {
-      assert.match(Buffer.from(await vscode.workspace.fs.readFile(vscode.Uri.joinPath(root, 'README.md'))).toString(), /## Voraussetzungen/);
+      assert.match(Buffer.from(await vscode.workspace.fs.readFile(vscode.Uri.joinPath(root, 'GETTING_STARTED.md'))).toString(), /## Entwicklungsumgebung[\s\S]*docs\/AGENT_START\.md/);
     }
-    for (const stopAt of ['parent', 'name', 'profile', 'modules', 'config', 'source', 'launch', 'confirm']) {
-      const cancelled = await wizard({ name: `Cancel-${stopAt}`, profile: 'modular', copyApp: true, stopAt });
+    for (const stopAt of ['parent', 'name', 'profile', 'modules', 'confirm']) {
+      const cancelled = await wizard({ name: `Cancel-${stopAt}`, profile: 'modular', stopAt });
       assert.ok(cancelled.result === undefined || cancelled.result.status === 'cancelled');
       assert.deepEqual(await vscode.workspace.fs.readDirectory(cancelled.parent), []);
       assert.equal(cancelled.messages.length, 0);
@@ -114,10 +119,12 @@ exports.run = async function (extension) {
     assert.equal(race.messages.length, 0);
     const invalidSource = vscode.Uri.joinPath(base, 'invalid.json');
     await vscode.workspace.fs.writeFile(invalidSource, Buffer.from('{'));
-    const invalid = await wizard({ name: 'InvalidSource', copyApp: true, source: invalidSource });
-    assert.equal(invalid.result, undefined);
-    assert.equal(invalid.errors.length, 1);
-    assert.deepEqual(await vscode.workspace.fs.readDirectory(invalid.parent), []);
+    await assert.rejects(() => readAppJsonSource(invalidSource));
+    const copyParent = await folder('copy-parent');
+    const copy = await prepareNewProject(copyParent, { ...options, name: 'Copy', appJsonContent: await readAppJsonSource(source) }, bundle, guide);
+    assert.equal((await createNewProject(copy, true)).status, 'created');
+    assert.equal(Buffer.from(await vscode.workspace.fs.readFile(vscode.Uri.joinPath(copyParent, 'Copy/app.json'))).toString('utf8'), appContent);
+    assert.equal(Buffer.from(await vscode.workspace.fs.readFile(source)).toString('utf8'), appContent);
     const emptyExisting = await folder('empty-existing');
     const emptyParent = vscode.Uri.joinPath(emptyExisting, 'parent');
     await vscode.workspace.fs.createDirectory(vscode.Uri.joinPath(emptyParent, 'Direct'));
@@ -130,17 +137,16 @@ exports.run = async function (extension) {
     const traversing = { ...direct, operations: [{ ...direct.operations[0], relativePath: '../escape' }] };
     assert.equal((await createNewProject(traversing, true)).status, 'blocked');
     assert.deepEqual(await vscode.workspace.fs.readDirectory(directParent), []);
-    const configured = await wizard({ name: 'Configured', generateApp: true, launch: true });
-    assert.equal(configured.result.status, 'created');
-    const configuredApp = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(vscode.Uri.joinPath(configured.root, 'app.json'))).toString());
+    const configuredParent = await folder('configured-parent');
+    const configured = await prepareNewProject(configuredParent, { ...options, name: 'Configured', includeLaunchJson: true,
+      alConfiguration: { appName: 'Configured', publisher: 'Fixture', version: '1.0.0.0', runtime: '13.0', idFrom: 50100, idTo: 50199 } }, bundle, guide);
+    assert.equal((await createNewProject(configured, true)).status, 'created');
+    const configuredRoot = vscode.Uri.parse(configured.rootUri);
+    const configuredApp = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(vscode.Uri.joinPath(configuredRoot, 'app.json'))).toString());
     assert.equal(configuredApp.publisher, 'Fixture');
     assert.equal(configuredApp.runtime, '13.0');
     assert.deepEqual(configuredApp.idRanges, [{ from: 50100, to: 50199 }]);
-    assert.ok(await vscode.workspace.fs.stat(vscode.Uri.joinPath(configured.root, '.vscode/launch.json')));
-    for (const stopAt of ['publisher', 'version', 'runtime', 'from', 'to']) {
-      const aborted = await wizard({ name: `Cancel-${stopAt}`, generateApp: true, stopAt });
-      assert.deepEqual(await vscode.workspace.fs.readDirectory(aborted.parent), []);
-    }
+    assert.ok(await vscode.workspace.fs.stat(vscode.Uri.joinPath(configuredRoot, '.vscode/launch.json')));
     await writerFailureChecks(base, bundle, guide, options);
     // Parallel invocation cannot open a second wizard while the first picker is pending.
     let release;

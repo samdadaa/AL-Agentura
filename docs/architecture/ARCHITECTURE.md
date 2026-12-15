@@ -45,3 +45,24 @@ Die oben als künftig beschriebene Bestandsanwendung ist jetzt umgesetzt: Modulb
 
 ## Dokumentation des Standalone-Scaffolds
 Die unabhängige Neuanlage über `AL Agent: Create Standalone Scaffold` erzeugt die Struktur und Dokumentationsdateien nach ausdrücklicher Bestätigung. Eine benötigte `app.json` wird nur auf expliziten Wunsch und mit überprüften Eingaben erzeugt oder aus einer Quelle übernommen.
+
+
+## V2 (TODO2, zur Prüfung)
+`ProjectIntent` (Wizard/Import) → `ArchitectureSpec` (`core/architecture/spec`) → `composeArchitecture` → Plan (`draft` bzw. `upgrade`) → Baumvorschau (`core/preview`, `ui/planPreview`) → bestätigte Writer (`generation/`).
+
+| Modul | Verantwortung |
+|---|---|
+| `core/architecture` | Spec-Validierung, Empfehlungen, Planung, Dokumente, additives Upgrade |
+| `core/preview` | Baum-ViewModel, Vorschau- und Berichts-HTML |
+| `core/intelligence`, `analysis/indexProject` | AL-Kopfparser und lesender Projektindex |
+| `core/context` | Tickets, Kontextpaket, Drift, Agent-Übergabe |
+| `core/quality` | Gate-Matrix und Ergebnisvertrag |
+| `core/guidelines`, `resources/templates/al-guidelines` | Versionierte AL-Regeln und Themenauswahl |
+| `core/completion`, `commands/completeProject`, `generation/completeALProject` | Ergänzung eines vom Nutzer angelegten AL-Projekts |
+| `core/readiness`, `commands/readiness` | Stufen bis zur Entwicklungsbereitschaft aus `run.mjs --doctor` |
+| `core/assessment` | Befunde für „Improve Project“ |
+| `core/context/update`, `generation/updateDocuments`, `commands/drift` | Bestätigte Updates erzeugter Dokumentation |
+| `core/finops` | Größenmessung, Nutzungs-/Preisformate |
+| `resources/templates/v2` | ControlAddIn-Standard und -Starter, Gate-Runner, CI-Beispiel |
+
+Entscheidungen: [ADR 0007](adr/0007-v2-scope.md), [ADR 0008](adr/0008-v2-remediation.md). Die Aussage „Restricted Mode/keine Ausführung“ gilt weiter; die einzige Ausnahme steht dort.

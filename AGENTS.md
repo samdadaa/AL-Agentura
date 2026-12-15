@@ -13,6 +13,9 @@ AL Agentura ist eine lokale VS-Code-Extension für **Microsoft Dynamics 365 Busi
 5. `docs/engineering/CONVENTIONS.md`, `docs/quality/TEST_STRATEGY.md`, `docs/security/SECURITY.md` und `docs/quality/DEFINITION_OF_DONE.md`.
 6. Vorhandenen Code, Tests, lokale Änderungen und Dateikonflikte **wirklich** untersuchen.
 
+### 2a. V2 (Version 2.0)
+Für V2-Arbeit ist `TODO2.md` der Auftrag und die Statusführung (V1-Historie bleibt in `TODO.md`). Lesereihenfolge: dieses Dokument → `TODO2.md` (betroffenes Ticket) → `TODO2_FIX.md` (Nachbesserung) → `docs/architecture/adr/0007-v2-scope.md` und `0008-v2-remediation.md` → Modul-/Qualitätsdokumente wie oben. Regeln zur Aktualisierung in §7 gelten dort sinngemäß für `TODO2.md`.
+
 ## 3. Vor jedem Codeeingriff
 - Bestand nachweisen: implementiert / teilweise / nur vorbereitet / nicht vorhanden / unbekannt.
 - Ziel, betroffene Dateien, Risiken und Testplan des Tickets kurz festhalten.

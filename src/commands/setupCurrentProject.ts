@@ -12,16 +12,16 @@ import { loadBundledTemplates } from '../templates/bundled';
 import { confirmExistingProject, presentExistingProjectResult } from '../ui/existingProjectPreview';
 import { resolveWorkspaceRoot } from '../workspace/resolveWorkspace';
 import { runCommand } from './runCommand';
+import { acquireSetupLock, SETUP_BUSY } from './lock';
 
 export const SETUP_CURRENT_PROJECT_COMMAND = 'alAgentura.setupCurrentProject';
 export type AgenturaProfile = 'standard' | 'modular' | 'bc-agent';
 export interface SetupRequest { readonly rootUri?: string; readonly profile?: AgenturaProfile; }
 
 export function registerSetupCurrentProjectCommand(extensionUri: vscode.Uri, logger: Logger): vscode.Disposable {
-  let running = false;
   return vscode.commands.registerCommand(SETUP_CURRENT_PROJECT_COMMAND, async (request?: SetupRequest): Promise<ExistingProjectResult | undefined> => {
-    if (running) { void vscode.window.showInformationMessage('AL Agentura: Eine Bestandsvorschau ist bereits geöffnet.'); return; }
-    running = true;
+    const release = acquireSetupLock();
+    if (!release) { void vscode.window.showInformationMessage(SETUP_BUSY); return; }
     let result: ExistingProjectResult | undefined;
     try {
       await runCommand(logger, async () => {
@@ -67,6 +67,6 @@ export function registerSetupCurrentProjectCommand(extensionUri: vscode.Uri, log
         }
       }, 'Bestandsprojekt ergänzen');
       return result;
-    } finally { running = false; }
+    } finally { release(); }
   });
 }
