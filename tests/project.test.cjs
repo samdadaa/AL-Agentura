@@ -121,8 +121,10 @@ test('Gitignore snapshot protects local AL artifacts and keeps shared VS Code co
 .alcache/
 .vscode/.alcache/
 
-# Debugger snapshots and local logs
+# Debugger snapshots, local test runner configuration and logs
 .snapshots/
+.altestrunner/
+.vscode/rad.json
 *.log
 
 # Personal configuration: shared .vscode files remain versionable

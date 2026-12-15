@@ -207,3 +207,17 @@ test('Eine in die App eingebettete zweite App (z. B. Test-App) wird als Fehler g
     assert.equal(report(clear).results.find(item => item.id === 'nested-app').status, 'pass');
   } finally { clean(nested); clean(clear); }
 });
+
+test('A required gate outside the chosen scope stays required and is reported as not executed', () => {
+  const root = project([command('ok', ''), { id: 'sandbox', type: 'manual', required: true }]);
+  try {
+    const result = report(root, '--static');
+    const manual = result.results.find(item => item.id === 'sandbox');
+    assert.deepEqual([manual.status, manual.required, manual.excluded], ['skipped', true, true]);
+    assert.deepEqual(result.notExecutedRequired, ['sandbox']);
+    const text = cli(root, '--static').stdout;
+    assert.match(text, /SKIPPED\s+sandbox \[Pflicht\]/);
+    assert.doesNotMatch(text, /\(optional\)/);
+    assert.match(text, /Nicht ausgeführte Pflichtprüfungen \(1\): sandbox/);
+  } finally { clean(root); }
+});

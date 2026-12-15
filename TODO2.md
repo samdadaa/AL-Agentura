@@ -275,9 +275,11 @@ Nachbesserung FIX-07/08: Werkzeuge werden automatisch gefunden; Gate-Arten unter
 
 **Abnahme/Tests:** deterministische Größen, Budgetüberschreitung sichtbar, Unicode-Fälle, Dubletten, Pflichtkontext bleibt erhalten; unbekannter Tokenverbrauch niemals als 0 ausgeben.
 
-**Stand V2-050 (14.12.2026): Zur Prüfung.** `core/finops/measure.ts`; Budget einstellbar (`alAgentura.context.budgetCharacters`), Vergleich gegen alle Dokumente; Tokens als gekennzeichnete Schätzung. `tests/finops.test.cjs`, `tests/context.test.cjs`. Benutzerabnahme offen.
+**Stand V2-050 (14.12.2026): Zur Prüfung.** `core/context/measure.ts` (zunächst `core/finops/`); Budget einstellbar (`alAgentura.context.budgetCharacters`), Vergleich gegen alle Dokumente; Tokens als gekennzeichnete Schätzung. `tests/measure.test.cjs`, `tests/context.test.cjs`. Benutzerabnahme offen.
 
 ## V2-051 — Freiwillige Verbrauchs- und Kostenübersicht
+
+> **Entfallen (15.12.2026, Nutzerentscheidung):** Die Kostenübersicht (Befehl „FinOps“, `finops/`-Projektdateien, Agentenregel zum Erfassen des Verbrauchs) wurde wieder entfernt: zu aufwändig und über verschiedene Agenten nicht zuverlässig (Agenten lieferten keine oder nicht zuordenbare Tokenzahlen). Erhalten bleibt die Größen- und Tokenschätzung im Kontextpaket (V2-050).
 
 - [x] Optionaler Import vom Nutzer bereitgestellter Usage-Daten über versionierte Adapter; Anbieter/Modell, Input/Output/Cache-Kategorien, Zeitraum, Quelle und Einheit explizit. Preise manuell bzw. aus bereitgestellter Preistabelle mit Datum/Währung; keine hartcodierten aktuellen Preise.
 - [x] Tatsächliche Usage vs. Schätzung und tatsächliche Abrechnung vs. rechnerischer Preis unterscheiden. Fehlende Werte unbekannt, Abonnement-/Flatratekosten nicht als tokenbasierte API-Kosten darstellen.

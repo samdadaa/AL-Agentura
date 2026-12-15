@@ -8,7 +8,7 @@ AL Agentura ist eine lokale VS-Code-Extension für **Microsoft Dynamics 365 Busi
 ## 2. Pflichtlektüre und Reihenfolge
 1. `README.md` für tatsächlichen Projektstand und Befehle.
 2. `KONZEPT.md` für vereinbarte Anforderungen und Nicht-Ziele.
-3. `TODO.md` für die ausdrücklich ausgewählten Tickets, ihre Voraussetzungen und Akzeptanzkriterien; standardmäßig genau **ein** Ticket, mehrere nur auf ausdrückliche gemeinsame Auswahl.
+3. `TODO.md` für die ausdrücklich ausgewählten Tickets, ihre Voraussetzungen und Akzeptanzkriterien; standardmäßig genau **ein** Ticket, mehrere nur auf ausdrückliche gemeinsame Auswahl. Ein beauftragtes Ticket autorisiert die vollständige Umsetzung einschließlich Tests, Fehlerkorrekturen und Dokumentation; bei mehreren beauftragten Tickets selbstständig weiterarbeiten, ohne auf Zwischenabnahmen zu warten.
 4. `docs/architecture/ARCHITECTURE.md`, `docs/architecture/DECISIONS.md` und die relevante Moduldatei unter `docs/modules/`.
 5. `docs/engineering/CONVENTIONS.md`, `docs/quality/TEST_STRATEGY.md`, `docs/security/SECURITY.md` und `docs/quality/DEFINITION_OF_DONE.md`.
 6. Vorhandenen Code, Tests, lokale Änderungen und Dateikonflikte **wirklich** untersuchen.

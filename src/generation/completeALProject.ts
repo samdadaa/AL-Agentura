@@ -4,7 +4,7 @@ import { objectTypesFromManifest } from '../core/alStructure';
 import { createArchitectureDraft, workspaceContent } from '../core/architecture/draft';
 import { ArchitectureSpec } from '../core/architecture/spec';
 import { classifyDesired } from '../core/existingProject';
-import { completionSpec, placement } from '../core/completion';
+import { completionSpec, placement, TestAppChoices } from '../core/completion';
 import { stableEntries } from '../core/volatileEntries';
 import { NewProjectError } from '../core/newProject';
 import { BundledTemplates } from '../templates/bundled';
@@ -26,15 +26,22 @@ async function completedBefore(appRoot: vscode.Uri, folderName: string): Promise
   catch { return false; }
 }
 
+/** True when this run would create a test app beside the app; only then publisher and ID range are asked. */
+export async function wouldCreateTestApp(appRoot: vscode.Uri, wanted: ArchitectureSpec): Promise<boolean> {
+  if (!wanted.features.includes('test-app')) return false;
+  const folderName = appRoot.path.split('/').filter(Boolean).at(-1) ?? 'App';
+  return await completedBefore(appRoot, folderName) ? false : parentHoldsOnly(appRoot);
+}
+
 /** Additive plan around an existing AL project; its app.json and launch.json stay the only ones. */
-export async function prepareCompletion(appRoot: vscode.Uri, wanted: ArchitectureSpec, bundle: BundledTemplates, nested = false): Promise<ExistingProjectPlan> {
+export async function prepareCompletion(appRoot: vscode.Uri, wanted: ArchitectureSpec, bundle: BundledTemplates, nested = false, test?: TestAppChoices): Promise<ExistingProjectPlan> {
   const appJson = await readProjectText(appRoot, 'app.json', 1024 * 1024);
   if (appJson === undefined) throw new NewProjectError('In diesem Ordner liegt keine lesbare app.json.');
   const folderName = appRoot.path.split('/').filter(Boolean).at(-1) ?? 'App';
   const place = placement(wanted, folderName, wanted.features.includes('test-app') &&
     (nested || await completedBefore(appRoot, folderName) || await parentHoldsOnly(appRoot)));
   const root = place.appPath ? vscode.Uri.joinPath(appRoot, '..') : appRoot;
-  const spec = completionSpec(wanted, appJson, place);
+  const spec = completionSpec(wanted, appJson, place, test);
   const manifest = bundle.manifests.find(item => item.id === 'al-standard');
   if (!manifest) throw new NewProjectError('Standardmanifest fehlt.');
   const context = await inspectProject(root, { objectTypes: objectTypesFromManifest(manifest) });

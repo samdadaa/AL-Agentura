@@ -16,7 +16,7 @@ exports.run = async function () {
   const original = { pick: vscode.window.showQuickPick, input: vscode.window.showInputBox, info: vscode.window.showInformationMessage,
     warning: vscode.window.showWarningMessage, dialog: vscode.window.showOpenDialog, folder: vscode.window.showWorkspaceFolderPick };
   const before = { 'app.json': '{"id":"44444444-4444-4444-8444-444444444444","name":"Legacy","publisher":"Fixture","version":"1.0.0.0","runtime":"13.0","idRanges":[{"from":50000,"to":50099}]}',
-    'src/My Own Folder/A.al': 'codeunit 50000 A { }\n', 'AGENTS.md': 'hand written rules\n', 'TODO.md': '## T-001 — Export\n\nAL only.\n' };
+    'src/My Own Folder/A.al': 'codeunit 50000 A { }\n', 'AGENTS.md': 'hand written rules\n', 'TODO.md': '## T-001 — Export\n\nAL only.\n\n## T-002 — Import\n\nAL only.\n' };
   const messages = [], warnings = [];
   const untitled = () => vscode.workspace.textDocuments.filter(d => d.isUntitled || d.isDirty).length;
   const documentsBefore = untitled();
@@ -46,9 +46,13 @@ exports.run = async function () {
       assert.equal(second?.createdPaths.length ?? 0, 0, 'second application is idempotent');
     } finally { restoreAgain(); }
 
-    answers.pick = (items, spec) => (spec.title === 'Kontextpaket: genau ein Ticket wählen' ? items[0] : spec.title === 'Kontext übergeben' ? items[1] : []);
+    answers.pick = (items, spec) => (spec.title === 'Kontextpaket: ein oder mehrere Tickets wählen' ? [items[0]] : spec.title === 'Kontext übergeben' ? items[1] : []);
     await vscode.commands.executeCommand('alAgentura.createContextPackage');
     assert.match(await vscode.env.clipboard.readText(), /ausschließlich Ticket T-001/);
+    // Several tickets at once: one package, one prompt, and the drift check follows the chosen set.
+    answers.pick = (items, spec) => (spec.title === 'Kontextpaket: ein oder mehrere Tickets wählen' ? items : spec.title === 'Kontext übergeben' ? items[1] : []);
+    await vscode.commands.executeCommand('alAgentura.createContextPackage');
+    assert.match(await vscode.env.clipboard.readText(), /diese Tickets aus TODO\.md.*T-001, T-002/);
     await vscode.commands.executeCommand('alAgentura.checkContextDrift');
 
     // Declined confirmation runs nothing.
@@ -67,30 +71,11 @@ exports.run = async function () {
     assert.equal(report.status, 'fail');
     assert.ok(await io.stat(at('harness/evidence/latest.json')));
 
-    const spec = vscode.Uri.joinPath(base, 'spec.json');
-    await io.writeFile(spec, Buffer.from('{"schemaVersion":1,"name":"Look Only"}'));
-    vscode.window.showOpenDialog = async () => [spec];
-    const start = driver.previews.length;
-    const restoreLook = driver.install(() => 'close');
-    try { await vscode.commands.executeCommand('alAgentura.previewArchitecture'); }
-    finally { restoreLook(); }
-    assert.doesNotMatch(driver.previews[start].html, /id="confirm"/);
-
-    const usage = vscode.Uri.joinPath(base, 'usage.json');
-    await io.writeFile(usage, Buffer.from(JSON.stringify({ format: 'al-agentura-usage', version: 1, source: 'host', records: [
-      { id: '1', provider: 'p', model: 'm', from: '2027-01-01', to: '2027-01-02', kind: 'actual', inputTokens: 1 }] })));
-    vscode.window.showOpenDialog = async () => [usage];
-    answers.pick = items => items.find(item => item.id === 'usage');
-    await vscode.commands.executeCommand('alAgentura.finops');
-    answers.pick = items => items.find(item => item.id === 'delete');
-    answers.warning = () => 'Löschen';
-    await vscode.commands.executeCommand('alAgentura.finops');
-
     answers.pick = () => undefined;
     await vscode.commands.executeCommand('alAgentura.start');
     await measureLargeProject(base);
     assert.equal(untitled(), documentsBefore, 'no V2 command leaves untitled or dirty documents');
-    console.log('V2 commands host suite passed (improve, idempotence, context, drift, gates, preview, finops, start).');
+    console.log('V2 commands host suite passed (improve, idempotence, context, drift, gates, preview, start).');
   } finally {
     vscode.window.showQuickPick = original.pick; vscode.window.showInputBox = original.input; vscode.window.showInformationMessage = original.info;
     vscode.window.showWarningMessage = original.warning; vscode.window.showOpenDialog = original.dialog;

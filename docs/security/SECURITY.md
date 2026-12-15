@@ -34,5 +34,4 @@ Die Extension hat keine Runtime-Abhängigkeiten. Entwicklungswerkzeuge werden pe
 | Gate-Ausführung | nur Trusted Workspace, modale Befehlsliste, `shell: false`, mitgelieferter Runner, Konfigurations-Hash, Programm-Allowlist | Bestätigte `node`-Skripte sind beliebiger Projektcode; die Allowlist stammt aus dem Projekt; sehr lange Listen kann der Dialog kürzen; Umgebungsvariablen sind für Befehle sichtbar |
 | Nachweise/Logs | gekürzt, Muster für Secrets und absolute Pfade bereinigt, Symlink-Ziele abgelehnt | Musterbasierte Bereinigung ist nicht vollständig |
 | Kontextpakete | nur bekannte Doku-Dateien eingebettet, Quellen nur als Pfad, verlinkte Ordner abgelehnt, Geheimnisverdacht ausgelassen | Zwischenablage liegt außerhalb der Extension |
-| FinOps | lokal (globalState), abschaltbar, löschbar, keine Übertragung | – |
 | Abhängigkeiten | keine Runtime-Abhängigkeiten | Entwicklungswerkzeuge per `npm audit` |

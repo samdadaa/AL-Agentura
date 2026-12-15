@@ -27,14 +27,14 @@ Neue AL-Projekte werden in **einem neu gewählten Ordner** vorbereitet und als `
 Die Modelle in `src/core/templateModels.ts` konkretisieren Manifest, Variablen, Einträge, Profile und den künftigen GenerationPlan. Reine Kernvalidierung liegt in `src/core/`; `src/templates/catalog.ts` lädt übergebenen JSON-Text ohne Datei-/VS-Code-Zugriff. Profilkomposition und Versionierung sind in [ADR 0001](adr/0001-template-manifest-contract.md) festgehalten. Der URI-Ressourcenadapter und reine Strukturplaner sind durch EXT-003/004 ergänzt; allgemeiner Renderer, Vorschau und Writer bleiben offen; [Modulvertrag](../modules/Templates.md).
 
 ## Workspace-Analyse und Strukturplan (EXT-003/004, zur Prüfung)
-`alAgentura.analyzeExistingProject` verbindet URI-Resolver, Ressourcenloader und lesenden Inspector. `ProjectContext` dokumentiert Metadaten, Eintragsarten, vollständigen/partiellen Scan und bloße Strukturkandidaten. Der reine Strukturplaner verwendet diesen Kontext und deklarative AL-Profile für create/skip/conflict. Der Struktur-Generation-Adapter ergänzt Ziel-URIs; allgemeine Bestandsanwendung fehlt. Lokale Neuanlage siehe EXT-005 unten. [ADR 0002](adr/0002-readonly-inspection-structure-plans.md) trennt diese Arbeit von EXT-009.
+Der Inspector (früher über `alAgentura.analyzeExistingProject` aufrufbar, seit 2.0.0 ohne eigenen Befehl) verbindet URI-Resolver, Ressourcenloader und lesenden Inspector. `ProjectContext` dokumentiert Metadaten, Eintragsarten, vollständigen/partiellen Scan und bloße Strukturkandidaten. Der reine Strukturplaner verwendet diesen Kontext und deklarative AL-Profile für create/skip/conflict. Der Struktur-Generation-Adapter ergänzt Ziel-URIs; allgemeine Bestandsanwendung fehlt. Lokale Neuanlage siehe EXT-005 unten. [ADR 0002](adr/0002-readonly-inspection-structure-plans.md) trennt diese Arbeit von EXT-009.
 
 ## Neuprojekt-Wizard und begrenzter Writer (EXT-005, zur Prüfung)
 Setup orchestriert `ui/newProjectWizard` → `workspace/newProject`/Core-Entwurf → Textvorschau und modale Zustimmung → `generation/createNewProject` → Einstieg/Ergebnis → optionales Workspace-Öffnen. Ausschließlich noch fehlende lokale file-Ziele; keine Bestandsanwendung. Inhalte werden über einen eigenen OS-Scratch und native Provider-Copy ohne Überschreiben angelegt. [ADR 0003](adr/0003-new-project-creation.md) dokumentiert die notwendige Präzisierung zu ADR 0002 und den abgewiesenen providerübergreifenden Copy-Fallback.
 
 
 ## Manuelle Projektübernahme (ab v1.0.4)
-AL Agentura startet keine Microsoft-Befehle. Entwickler erstellen ihre AL-App bei Bedarf selbst über AL Language und ergänzen anschließend im geöffneten Ordner mit `AL Agent: Setup Open AL Project`. Es gibt keine Hintergrundaufträge, Fensterüberwachung oder automatischen Fortsetzungsprozesse.
+AL Agentura startet keine Microsoft-Befehle. Entwickler erstellen ihre AL-App bei Bedarf selbst über AL Language und ergänzen anschließend im geöffneten Ordner mit `AL Agent: Complete AL Project`. Es gibt keine Hintergrundaufträge, Fensterüberwachung oder automatischen Fortsetzungsprozesse.
 
 ## Bestandsdokumentation und SafeWriter (EXT-008 bis EXT-010)
 Die oben als künftig beschriebene Bestandsanwendung ist jetzt umgesetzt: Modulbelege und Dokumentrenderer → reiner Ergänzungsplan → URI-Adapter → Inhaltsvorschau/Zustimmung → frischer Planvergleich → lokaler additiver Writer → Ergebnis. Konkrete Schnittstellen, Dateischutz und Providergrenze stehen in [ADR 0005](adr/0005-existing-project-generation.md) und [Generation](../modules/Generation.md). Keine automatische Bestandsanwendung beim Start; Ein unabhängiges Scaffold bleibt separat.
@@ -44,7 +44,7 @@ Die oben als künftig beschriebene Bestandsanwendung ist jetzt umgesetzt: Modulb
 `verify` kombiniert reguläre Tests, reale isolierte Hosts, Restricted Mode, Paket-/Installationsprüfung und Audit. Nachweise sind an Quell-/Test-/Tool-Stand und Paket-SHA gebunden. Der Installationshost testet normale installierte Produktdateien unter einem separaten API-Testtreiber. Stale Build-Ausgaben werden vor Paketierung entfernt. [ADR 0006](adr/0006-v1-quality-release.md) dokumentiert die beiden notwendigen Fehlerkorrekturen sowie Publisher-/Lizenzentscheidung und den manuellen Upload.
 
 ## Dokumentation des Standalone-Scaffolds
-Die unabhängige Neuanlage über `AL Agent: Create Standalone Scaffold` erzeugt die Struktur und Dokumentationsdateien nach ausdrücklicher Bestätigung. Eine benötigte `app.json` wird nur auf expliziten Wunsch und mit überprüften Eingaben erzeugt oder aus einer Quelle übernommen.
+Die unabhängige Neuanlage (früher `AL Agent: Create Standalone Scaffold`, seit 2.0.0 entfernt) erzeugte die Struktur und Dokumentationsdateien nach ausdrücklicher Bestätigung. Eine benötigte `app.json` wird nur auf expliziten Wunsch und mit überprüften Eingaben erzeugt oder aus einer Quelle übernommen.
 
 
 ## V2 (TODO2, zur Prüfung)
@@ -62,7 +62,7 @@ Die unabhängige Neuanlage über `AL Agent: Create Standalone Scaffold` erzeugt 
 | `core/readiness`, `commands/readiness` | Stufen bis zur Entwicklungsbereitschaft aus `run.mjs --doctor` |
 | `core/assessment` | Befunde für „Improve Project“ |
 | `core/context/update`, `generation/updateDocuments`, `commands/drift` | Bestätigte Updates erzeugter Dokumentation |
-| `core/finops` | Größenmessung, Nutzungs-/Preisformate |
+| `core/context/measure` | Größenmessung und gekennzeichnete Tokenschätzung des Kontextpakets |
 | `resources/templates/v2` | ControlAddIn-Standard und -Starter, Gate-Runner, CI-Beispiel |
 
 Entscheidungen: [ADR 0007](adr/0007-v2-scope.md), [ADR 0008](adr/0008-v2-remediation.md). Die Aussage „Restricted Mode/keine Ausführung“ gilt weiter; die einzige Ausnahme steht dort.

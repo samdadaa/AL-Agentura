@@ -27,7 +27,9 @@ class Element {
   focus() { this.document.activeElement = this; }
   all() { return this.children.flatMap(child => [child, ...child.all()]); }
   find(match) { return this.all().filter(match); }
-  querySelectorAll() { return this.find(node => ['BUTTON', 'INPUT', 'SELECT', 'TEXTAREA'].includes(node.tagName) || node.tabIndex === 0); }
+  contains(node) { for (let current = node; current; current = current.parentNode) if (current === this) return true; return false; }
+  /** Like the selector in ui.js: enabled controls and elements with tabindex 0. */
+  querySelectorAll() { return this.find(node => (['BUTTON', 'INPUT', 'SELECT', 'TEXTAREA'].includes(node.tagName) && !node.disabled) || node.tabIndex === 0); }
   /** Dispatches with bubbling, like a browser. */
   fire(type, init = {}) {
     const event = { target: this, defaultPrevented: false, stopped: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() { this.stopped = true; }, ...init };
@@ -44,6 +46,7 @@ export function loadAddIn(base, { confirm = () => true, host = true } = {}) {
   const document = { activeElement: null };
   document.createElement = tag => new Element(document, tag);
   document.body = document.createElement('body');
+  document.contains = node => document.body.contains(node);
   const root = document.body.appendChild(document.createElement('div'));
   root.id = 'controlAddIn';
   document.getElementById = id => (id === 'controlAddIn' ? root : null);

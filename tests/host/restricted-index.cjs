@@ -17,10 +17,6 @@ exports.run = async function() {
     const refresh = () => prepareExistingProject(root, {structure:'preserve', modules:[], selectedModules:[]}, bundle);
     assert.equal((await applyExistingProject(await refresh(), true, refresh)).status, 'applied');
     assert.deepEqual(await vscode.workspace.fs.readFile(vscode.Uri.joinPath(root, 'Untrusted.al')), original);
-    const { prepareNewProject } = require('../../out/workspace/newProject');
-    const { createNewProject } = require('../../out/generation/createNewProject');
-    const plan = await prepareNewProject(vscode.Uri.joinPath(root, '..'), {name: `Safe-${randomUUID()}`, profile:'standard', modules:[]}, bundle, 'unused');
-    assert.equal((await createNewProject(plan, true)).status, 'created', 'Text scaffolding must work without executing workspace code');
     // Quality gates execute programs and must refuse before reading any project configuration.
     const warnings = [], warn = vscode.window.showWarningMessage;
     vscode.window.showWarningMessage = async message => { warnings.push(message); };

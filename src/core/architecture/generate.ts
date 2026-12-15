@@ -41,6 +41,14 @@ export function addInObjects(spec: ArchitectureSpec) {
 }
 export const addInBase = 'src/ControlAddIn';
 
+/** AA0247: objects belong in a namespace (runtime 12+). Taken from app.json values, e.g. DefaultPublisher.App. */
+function inNamespace(app: ArchitectureSpec['apps'][number], source: string): string {
+  const clean = (value: string) => value.replace(/[^\p{L}\p{N}]/gu, '');
+  const publisher = app.al ? clean(app.al.publisher) : '', name = app.al ? clean(app.al.appName) : '';
+  if (!app.al || Number.parseFloat(app.al.runtime) < 12 || !publisher || !name) return source;
+  return `namespace ${publisher}.${name};\n\n${source}`;
+}
+
 function render(templates: ArchitectureTemplates, id: string, values: Readonly<Record<string, string>> = {}): string {
   const source = templates.files[id];
   if (!source) throw new Error(`Vorlage fehlt: ${id}`);
@@ -72,7 +80,7 @@ export function composeArchitecture(spec: ArchitectureSpec, templates: Architect
   if (has('controladdin')) {
     const name = addInName(spec), small = !spec.controlAddIn.interactive;
     const base = joinPath(main.path, addInBase);
-    add(joinPath(base, `${name.replace(/[^\p{L}\p{N}]/gu, '')}.ControlAddIn.al`), render(templates, small ? 'controladdin/addin-small.al' : 'controladdin/addin.al', { ADDIN_NAME: name, BASE: addInBase }));
+    add(joinPath(base, `${name.replace(/[^\p{L}\p{N}]/gu, '')}.ControlAddIn.al`), inNamespace(main, render(templates, small ? 'controladdin/addin-small.al' : 'controladdin/addin.al', { ADDIN_NAME: name, BASE: addInBase })));
     add(joinPath(base, 'Scripts/startup.js'), render(templates, small ? 'controladdin/startup-small.js' : 'controladdin/startup.js'));
     if (!small) {
       add(joinPath(base, 'Scripts/core.js'), render(templates, 'controladdin/core.js'));
@@ -81,9 +89,9 @@ export function composeArchitecture(spec: ArchitectureSpec, templates: Architect
       const names = addInObjects(spec), id = main.al ? String(main.al.idFrom) : '<OBJEKT_ID>', suffix = main.al ? '' : '.template';
       const values = { ID: id, PAGE_NAME: names.page, HANDLER_NAME: names.handler, SET_NAME: names.set, ADDIN_NAME: names.control, CAPTION: names.control };
       const file = (name: string, type: string) => joinPath(base, `${name.replace(/[^\p{L}\p{N}]/gu, '')}.${type}.al${suffix}`);
-      add(file(names.page, 'Page'), render(templates, 'controladdin/page.al', values));
-      add(file(names.handler, 'Codeunit'), render(templates, 'controladdin/handler.al', values));
-      add(file(names.set, 'PermissionSet'), render(templates, 'controladdin/permissionset.al', values));
+      add(file(names.page, 'Page'), inNamespace(main, render(templates, 'controladdin/page.al', values)));
+      add(file(names.handler, 'Codeunit'), inNamespace(main, render(templates, 'controladdin/handler.al', values)));
+      add(file(names.set, 'PermissionSet'), inNamespace(main, render(templates, 'controladdin/permissionset.al', values)));
     }
     add(joinPath(base, 'Styles/workspace.css'), render(templates, 'controladdin/workspace.css'));
     add('docs/engineering/CONTROLADDIN_STANDARD.md', render(templates, 'controladdin/CONTROLADDIN_STANDARD.md'));
@@ -94,11 +102,11 @@ export function composeArchitecture(spec: ArchitectureSpec, templates: Architect
   if (testApp?.al) {
     // AA0215: the file name follows the object name, which carries the affix.
     const name = [spec.affix, 'Runner Smoke Test'].filter(Boolean).join(' ');
-    add(joinPath(testApp.path, `src/${name.replace(/ /g, '')}.Codeunit.al`), [
+    add(joinPath(testApp.path, `src/${name.replace(/ /g, '')}.Codeunit.al`), inNamespace(testApp, [
       `codeunit ${testApp.al.idFrom} "${name}"`, '{',
       '    // Smoke test only: proves that the test runner executes. It verifies no business behaviour.',
       '    Subtype = Test;', '', '    [Test]', '    procedure RunnerExecutesTests()', '    var', '        Counter: Integer;', '    begin',
-      '        Counter += 1;', '        if Counter <> 1 then', "            Error('Test runner smoke check failed.');", '    end;', '}', ''].join('\n'));
+      '        Counter += 1;', '        if Counter <> 1 then', "            Error('Test runner smoke check failed.');", '    end;', '}', ''].join('\n')));
   }
 
   if (has('harness')) {

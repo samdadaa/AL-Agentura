@@ -7,7 +7,8 @@ import { applyDocumentUpdates, UPDATE_LOG } from '../generation/updateDocuments'
 import { documentUpdates } from './drift';
 import { handoffPrompt } from '../core/context/handoff';
 import { buildContextPackage, describeContext, STANDARD_PATH } from '../core/context/package';
-import { parseTickets } from '../core/context/ticket';
+import { createHash } from 'node:crypto';
+import { combineTickets, parseTickets, Ticket, ticketLabel } from '../core/context/ticket';
 import { GUIDELINE_IDS, guidelinePath } from '../core/guidelines';
 import { Logger } from '../logging/logger';
 import { BundledTemplates, loadBundledTemplates } from '../templates/bundled';
@@ -20,7 +21,9 @@ import { runCommand } from './runCommand';
 export const CONTEXT_COMMAND = 'alAgentura.createContextPackage';
 export const DRIFT_COMMAND = 'alAgentura.checkContextDrift';
 const STATE = 'alAgentura.context.v1';
-type Packages = Record<string, { readonly ticket: string; readonly modules: readonly string[]; readonly fingerprint: string }>;
+type Packages = Record<string, { readonly ticket: string; readonly ticketIds?: readonly string[]; readonly modules: readonly string[]; readonly fingerprint: string }>;
+/** One stable key per chosen set of tickets. */
+const setKey = (ids: readonly string[]) => (ids.length === 1 ? ids[0] : `set-${createHash('sha256').update(ids.join('\n')).digest('hex').slice(0, 10)}`);
 
 const DOCUMENTS = ['AGENTS.md', STANDARD_PATH, 'docs/engineering/CONTROLADDIN_BRIDGE.md', 'docs/CONVENTIONS.md', 'docs/QUALITY.md',
   'docs/PROJECT.md', 'docs/INTERFACES.md', 'docs/ARCHITECTURE.md', 'docs/SECURITY.md', ...GUIDELINE_IDS.map(guidelinePath)];
@@ -59,9 +62,13 @@ export function registerContextCommand(extensionUri: vscode.Uri, state: vscode.M
     const { root, project } = loaded;
     const tickets = parseTickets(await readProjectText(root, 'TODO.md', 1024 * 1024) ?? '');
     if (!tickets.length) { void vscode.window.showWarningMessage('AL Agentura: Keine Tickets (## Überschriften) in TODO.md.'); return; }
-    const chosen = await vscode.window.showQuickPick(tickets.map(ticket => ({ label: ticket.id, description: ticket.title, ticket })),
-      { title: 'Kontextpaket: genau ein Ticket wählen', ignoreFocusOut: true });
-    if (!chosen) return;
+    const chosenTickets = await vscode.window.showQuickPick(tickets.map(ticket => ({ label: ticket.id, description: ticket.title, ticket })),
+      { title: 'Kontextpaket: ein oder mehrere Tickets wählen', canPickMany: true, ignoreFocusOut: true,
+        placeHolder: 'Alle auf einmal: Kontrollkästchen oben links. Nur die gewählten Tickets kommen ins Paket.' });
+    if (!chosenTickets?.length) return;
+    const ticket: Ticket = combineTickets(chosenTickets.map(item => item.ticket));
+    const ids = ticket.ids ?? [ticket.id];
+    const chosen = { ticket };
     const available = project.spec?.modules.map(module => ({ label: module.name, key: module.id }))
       ?? project.index.modules.map(module => ({ label: module.name, key: module.name }));
     const picked = available.length ? await vscode.window.showQuickPick(
@@ -73,8 +80,8 @@ export function registerContextCommand(extensionUri: vscode.Uri, state: vscode.M
     const budget = vscode.workspace.getConfiguration('alAgentura', root).get<number>('context.budgetCharacters');
     const value = buildContextPackage({ ticket: chosen.ticket, modules, documents, index: project.index, ...(budget ? { budget } : {}), ...(project.spec ? { spec: project.spec } : {}) });
     const packages = state.get<Packages>(STATE) ?? {};
-    await state.update(STATE, { ...packages, [`${root.toString()}#${chosen.ticket.id}`]: { ticket: chosen.ticket.id, modules, fingerprint: fingerprintFor(project, documents, chosen.ticket.body, modules) } });
-    showReport('context', `Kontext ${chosen.ticket.id}`, [
+    await state.update(STATE, { ...packages, [`${root.toString()}#${setKey(ids)}`]: { ticket: ticketLabel(ids), ticketIds: ids, modules, fingerprint: fingerprintFor(project, documents, chosen.ticket.body, modules) } });
+    showReport('context', `Kontext ${ticket.id}`, [
       { heading: 'Umfang', items: describeContext(value) },
       { heading: 'Enthalten', items: value.included },
       ...(value.omitted.length ? [{ heading: 'Ausgelassen', items: value.omitted.map(item => `${item.path}: ${item.reason}`) }] : []),
@@ -84,7 +91,7 @@ export function registerContextCommand(extensionUri: vscode.Uri, state: vscode.M
     ]);
     const action = await vscode.window.showQuickPick([{ label: 'Kontextpaket kopieren', id: 'package' }, { label: 'Kurzen Agent-Prompt kopieren', id: 'prompt' }],
       { title: 'Kontext übergeben', placeHolder: 'Escape: nur ansehen' });
-    if (action) await vscode.env.clipboard.writeText(action.id === 'package' ? value.text : handoffPrompt(chosen.ticket.id));
+    if (action) await vscode.env.clipboard.writeText(action.id === 'package' ? value.text : handoffPrompt(ids));
   }, 'Kontextpaket'));
 }
 
@@ -112,8 +119,9 @@ export function registerDriftCommand(extensionUri: vscode.Uri, state: vscode.Mem
     const documents = await readDocuments(root, project);
     const tickets = parseTickets(await readProjectText(root, 'TODO.md', 1024 * 1024) ?? '');
     const outdated = Object.entries(state.get<Packages>(STATE) ?? {}).filter(([key]) => key.startsWith(`${root.toString()}#`)).map(([, value]) => {
-      const ticket = tickets.find(item => item.id === value.ticket);
-      return !ticket || fingerprintFor(project, documents, ticket.body, value.modules) !== value.fingerprint
+      const found = (value.ticketIds ?? [value.ticket]).map(id => tickets.find(item => item.id === id));
+      const body = found.length === 1 ? found[0]?.body : combineTickets(found.filter((item): item is Ticket => item !== undefined)).body;
+      return found.some(item => !item) || fingerprintFor(project, documents, body ?? '', value.modules) !== value.fingerprint
         ? `${value.ticket}: veraltet – neu erzeugen` : `${value.ticket}: aktuell`;
     });
     const updates = await documentUpdates(root, bundle);

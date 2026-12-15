@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { parseTickets } = require('../out/core/context/ticket');
+const { parseTickets, combineTickets, ticketLabel } = require('../out/core/context/ticket');
 const { buildContextPackage, STANDARD_PATH } = require('../out/core/context/package');
 const { detectDrift, inputFingerprint } = require('../out/core/context/drift');
 const { ADAPTERS, handoffPrompt } = require('../out/core/context/handoff');
@@ -86,4 +86,18 @@ test('The usage report separates mandatory, optional, duplicate and dropped cont
   assert.ok(value.usage.overflow > 0);
   const text = describeContext(value).join('\n');
   assert.match(text, /nie gekürzt[\s\S]*überschritten um[\s\S]*unbekannt[\s\S]*keine nachgewiesene Einsparung/);
+});
+
+test('Several chosen tickets become one package with one order and one prompt', () => {
+  const chosen = combineTickets(tickets);
+  assert.deepEqual(chosen.ids, tickets.map(ticket => ticket.id));
+  assert.equal(ticketLabel(chosen.ids), `${tickets.length} Tickets (${tickets[0].id} … ${tickets.at(-1).id})`);
+  assert.ok(tickets.every(ticket => chosen.body.includes(`### ${ticket.id}:`)));
+  assert.equal(combineTickets([tickets[0]]), tickets[0], 'one ticket stays as it is');
+  assert.match(handoffPrompt(chosen.ids), /diese Tickets aus TODO\.md.*ohne Zwischenabnahmen/);
+  assert.match(handoffPrompt(Array.from({ length: 40 }, (_, i) => `T-${String(i + 1).padStart(3, '0')}`)), /T-001 bis T-040, 40 Stück/);
+  const spec = fixture('billing'), files = ['src/Billing/a.al', 'src/Metering/b.al'];
+  const value = buildContextPackage({ ticket: chosen, modules: ['billing', 'metering'], documents: documents(spec), index: index(spec, files), spec });
+  assert.match(value.text, /Bearbeite ausschließlich diese 2 Tickets, in dieser Reihenfolge und selbstständig ohne Zwischenabnahmen: T-001, T-002/);
+  assert.match(value.text, /### T-001: Abrechnung[\s\S]*### T-002: Messung/);
 });

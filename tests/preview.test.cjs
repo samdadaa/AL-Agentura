@@ -86,7 +86,7 @@ test('A 10000 entry plan renders collapsed and quickly', () => {
 });
 
 test('No preview path opens an untitled document', () => {
-  for (const file of ['ui/newProjectPreview.js', 'ui/existingProjectPreview.js', 'ui/planPreview.js']) {
+  for (const file of ['ui/existingProjectPreview.js', 'ui/planPreview.js']) {
     assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '../out', file), 'utf8'), /openTextDocument|showTextDocument|writeFile/);
   }
 });

@@ -103,3 +103,24 @@ test('Context packages of different ticket kinds carry the mandatory AL rules, e
   const api = pack('Neuer API Endpunkt mit Token');
   assert.ok(api.included.includes('docs/engineering/al/INTEGRATION.md') && api.included.includes('docs/engineering/al/SECURITY.md'));
 });
+
+test('Generated agent rules: a commissioned ticket covers tests, fixes and documentation without interim approvals', () => {
+  const agents = draft(standardSpec('P')).operations.find(o => o.relativePath === 'AGENTS.md').content;
+  assert.match(agents, /autorisiert die vollständige Umsetzung einschließlich Tests, Fehlerkorrekturen und Dokumentation/);
+  assert.match(agents, /ohne auf Zwischenabnahmen zu warten/);
+  assert.doesNotMatch(agents, /Erst nach Zustimmung|Nur das ausdrücklich genannte Ticket/);
+  const start = draft(standardSpec('P')).operations.find(o => o.relativePath === 'docs/AGENT_START.md').content;
+  assert.doesNotMatch(start, /Zustimmung/);
+});
+
+test('AL guidelines: only compiler or platform enforced rules are tagged [P]; references name the real file', () => {
+  const root = path.resolve(__dirname, '../resources/templates/al-guidelines');
+  const text = id => fs.readFileSync(path.join(root, id), 'utf8');
+  for (const [file, id] of [['AL_STANDARD.md', 'K-07'], ['al/ARCHITECTURE.md', 'AR-03'], ['al/CODE_STYLE.md', 'CS-04'], ['al/CODE_STYLE.md', 'NM-06'],
+    ['al/UI_TEXT.md', 'UI-03'], ['al/SECURITY.md', 'SC-01'], ['al/SECURITY.md', 'SC-03'], ['al/SECURITY.md', 'SC-05']]) assert.match(text(file), new RegExp(`\\*\\*${id} \\[E\\]\\*\\*`), id);
+  for (const [file, id] of [['AL_STANDARD.md', 'K-03'], ['al/EVENTS.md', 'EV-06'], ['al/CODE_STYLE.md', 'NM-01']]) assert.match(text(file), new RegExp(`\\*\\*${id} \\[P\\]\\*\\*`), id);
+  const files = draft(standardSpec('P')).operations.map(o => o.relativePath);
+  const security = draft(standardSpec('P')).operations.find(o => o.relativePath === 'docs/SECURITY.md').content;
+  assert.match(security, /\.vscode\/launch\.json/);
+  assert.ok(files.includes('docs/engineering/al/ANALYZERS.md'));
+});

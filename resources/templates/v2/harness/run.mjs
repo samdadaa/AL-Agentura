@@ -443,7 +443,8 @@ export function loadConfig(root, file = 'harness/harness.config.json') {
 }
 
 export function overall(results) {
-  const required = results.filter(r => r.required);
+  // A required gate outside the chosen scope keeps its required flag; it just is not part of this run's verdict.
+  const required = results.filter(r => r.required && !r.excluded);
   if (results.some(r => r.status === 'cancelled')) return 'cancelled';
   if (results.some(r => r.status === 'fail' && r.required)) return 'fail';
   return required.length && required.every(r => r.status === 'pass') ? 'pass' : 'blocked';
@@ -466,7 +467,7 @@ export async function run(root, { gates = [], automated = false, scope = automat
     if (signal.aborted) { results.push({ ...base, status: 'cancelled', reason: 'Abgebrochen.', durationMs: 0 }); continue; }
     const outside = gate.type === 'manual' ? scope !== 'all' && 'Manuelle Prüfung; separat nachzuweisen.'
       : SCOPES[scope] && !SCOPES[scope].includes(kindOf(gate)) && `Nicht Teil des Laufs „${scope}“; damit nicht nachgewiesen.`;
-    if (outside) { results.push({ ...base, required: false, status: 'skipped', reason: outside, durationMs: 0 }); continue; }
+    if (outside) { results.push({ ...base, excluded: true, status: 'skipped', reason: outside, durationMs: 0 }); continue; }
     if (gates.length && !gates.includes(gate.id)) { results.push({ ...base, status: 'skipped', reason: 'Nicht ausgewählt.', durationMs: 0 }); continue; }
     const start = Date.now();
     let result;
@@ -476,7 +477,8 @@ export async function run(root, { gates = [], automated = false, scope = automat
   }
   const revision = fingerprint(root);
   return { contractVersion: CONTRACT_VERSION, date: new Date().toISOString(), node: process.version, platform: process.platform,
-    fingerprint: context.fingerprint, stale: revision !== context.fingerprint, status: overall(results) === 'pass' && revision !== context.fingerprint ? 'blocked' : overall(results), scope, results };
+    fingerprint: context.fingerprint, stale: revision !== context.fingerprint, status: overall(results) === 'pass' && revision !== context.fingerprint ? 'blocked' : overall(results), scope,
+    notExecutedRequired: results.filter(r => r.required && r.status === 'skipped').map(r => r.id), results };
 }
 
 async function main(argv) {
@@ -500,8 +502,9 @@ async function main(argv) {
   if (argv.includes('--evidence')) fs.writeFileSync(evidenceFile(root), JSON.stringify(report, null, 2) + '\n');
   if (argv.includes('--json')) console.log(JSON.stringify(report));
   else {
-    for (const r of report.results) console.log(`${r.status.toUpperCase().padEnd(9)} ${r.id}${r.required ? '' : ' (optional)'}: ${r.reason}${r.file ? ` [${r.file}]` : ''}${r.status !== 'pass' && r.next ? ` → ${r.next}` : ''}`);
+    for (const r of report.results) console.log(`${r.status.toUpperCase().padEnd(9)} ${r.id} [${r.required ? 'Pflicht' : 'optional'}]: ${r.reason}${r.file ? ` [${r.file}]` : ''}${r.status !== 'pass' && r.next ? ` → ${r.next}` : ''}`);
     console.log(`\nGesamt: ${report.status}; Fingerprint ${report.fingerprint.slice(0, 12)}`);
+    if (report.notExecutedRequired.length) console.log(`Nicht ausgeführte Pflichtprüfungen (${report.notExecutedRequired.length}): ${report.notExecutedRequired.join(', ')}. Das Ergebnis gilt nur für die ausgeführten Prüfungen.`);
   }
   return exitCode(report.status);
 }

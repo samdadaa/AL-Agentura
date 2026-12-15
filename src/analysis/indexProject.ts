@@ -61,5 +61,8 @@ export async function indexProject(root: vscode.Uri, bundle: BundledTemplates, t
   const modules = spec ? spec.modules.map(module => ({ name: module.name, path: moduleFolder(spec!, module) }))
     : detectModuleCandidates(context).map(module => ({ name: module.name, path: module.relativePath }));
   if (spec) for (const app of spec.apps) if (!apps.some(item => item.path === app.path)) apps.push({ path: app.path, source: SPEC_FILE });
-  return { index: buildProjectIndex({ files, alSources, apps, modules, complete, issues }), context, ...(spec ? { spec } : {}) };
+  // With the apps in subfolders (app plus test app) a missing app.json at the project root is normal.
+  const rootNote = 'AL-Dateien erkannt, aber keine app.json im gewählten Root gefunden.';
+  const relevant = apps.some(app => app.path !== '') ? issues.filter(issue => issue.message !== rootNote) : issues;
+  return { index: buildProjectIndex({ files, alSources, apps, modules, complete, issues: relevant }), context, ...(spec ? { spec } : {}) };
 }

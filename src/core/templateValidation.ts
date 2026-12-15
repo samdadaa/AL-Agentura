@@ -51,8 +51,10 @@ export function object(value: unknown, label: string): Record<string, unknown> {
 }
 
 export function fields(value: Record<string, unknown>, allowed: readonly string[], label: string): void {
-  if (Object.keys(value).some(key => !allowed.includes(key))) {
-    fail('schema', `${label}: Unbekanntes Feld; Schema-Version 1 prüfen.`);
+  const unknown = Object.keys(value).find(key => !allowed.includes(key));
+  if (unknown !== undefined) {
+    const shown = unknown.replace(/[\x00-\x1f]/g, ' ').slice(0, 60);
+    fail('schema', `${label}: Unbekanntes Feld „${shown}“; Schema-Version 1 prüfen.`);
   }
 }
 

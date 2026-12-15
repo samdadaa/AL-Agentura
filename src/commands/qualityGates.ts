@@ -100,9 +100,9 @@ const KINDS: Record<string, string> = { text: 'Textprüfung', symbols: 'Symbole'
 async function showResults(root: vscode.Uri, report: GateReport): Promise<void> {
   const icon = { pass: '$(pass)', fail: '$(error)', blocked: '$(warning)', cancelled: '$(circle-slash)', skipped: '$(dash)' };
   const picked = await vscode.window.showQuickPick(sortedResults(report).map(result => ({
-    label: `${icon[result.status]} ${result.id}`, description: `${result.status}${result.kind ? ` · ${KINDS[result.kind] ?? result.kind}` : ''}${result.required ? '' : ' (optional)'}`,
+    label: `${icon[result.status]} ${result.id}`, description: `${result.status} · ${result.required ? 'Pflicht' : 'optional'}${result.kind ? ` · ${KINDS[result.kind] ?? result.kind}` : ''}`,
     detail: [result.reason, result.file, result.status === 'pass' ? undefined : result.next].filter(Boolean).join(' · '), result
-  })), { title: `Quality Gates: ${report.status}`, placeHolder: 'Eintrag mit Datei wählen, um sie zu öffnen' });
+  })), { title: `Quality Gates: ${report.status}${report.notExecutedRequired?.length ? ` (${report.notExecutedRequired.length} Pflichtprüfungen nicht ausgeführt)` : ''}`, placeHolder: 'Eintrag mit Datei wählen, um sie zu öffnen' });
   const file = picked?.result.file;
   if (!file) return;
   try {

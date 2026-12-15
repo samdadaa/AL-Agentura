@@ -20,8 +20,11 @@
     if (state === 'error' && retry) region.appendChild(button('Erneut versuchen', retry));
   }
   // Every way of leaving unsaved input asks first.
+  // A failing dirty check counts as dirty: unsure means ask, never discard silently.
   function confirmDiscard(isDirty) {
-    return !isDirty || !isDirty() || root.confirm('Ungespeicherte Änderungen verwerfen?');
+    var dirty = false;
+    if (isDirty) { try { dirty = Boolean(isDirty()); } catch (error) { dirty = true; } }
+    return !dirty || root.confirm('Ungespeicherte Änderungen verwerfen?');
   }
   // options: title, body, isDirty, onSubmit, onClose. X, Escape and outside click behave identically.
   function openDialog(host, options) {
@@ -33,10 +36,13 @@
     dialog.setAttribute('aria-modal', 'true');
     dialog.setAttribute('aria-label', options.title);
     function close(force) {
-      if (!open || (!force && !confirmDiscard(options.isDirty))) return false;
+      if (!open) return false;
+      // While a submit is running the outcome is still unknown; only its own success may close.
+      if (submitting && force !== true) return false;
+      if (!force && !confirmDiscard(options.isDirty)) return false;
       open = false;
-      host.removeChild(backdrop);
-      if (opener && opener.focus) opener.focus();
+      if (backdrop.parentNode === host) host.removeChild(backdrop);
+      if (opener && opener.focus && document.contains(opener)) opener.focus();
       if (options.onClose) options.onClose();
       return true;
     }
@@ -51,12 +57,17 @@
         if (submitting) return;
         submitting = true;
         submit.disabled = true;
-        // The handler reports the outcome; until then no second submit is possible.
-        options.onSubmit(function (success) {
+        var answered = false;
+        function finish(success) {
+          // Only the first answer counts; answers after closing change nothing.
+          if (answered || !open) return;
+          answered = true;
           submitting = false;
           submit.disabled = false;
           if (success) close(true);
-        });
+        }
+        // The handler reports the outcome; until then no second submit is possible.
+        try { options.onSubmit(finish); } catch (error) { finish(false); }
       });
       dialog.appendChild(submit);
     }
@@ -65,10 +76,11 @@
     backdrop.addEventListener('keydown', function (event) {
       if (event.key === 'Escape') { event.stopPropagation(); close(); return; }
       if (event.key !== 'Tab') return;
-      var focusable = dialog.querySelectorAll('button, input, select, textarea, [tabindex="0"]');
-      if (!focusable.length) return;
+      var focusable = dialog.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]');
+      if (!focusable.length) { event.preventDefault(); return; }
       var first = focusable[0], last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      if (!dialog.contains(document.activeElement)) { event.preventDefault(); first.focus(); }
+      else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
     });
     host.appendChild(backdrop);

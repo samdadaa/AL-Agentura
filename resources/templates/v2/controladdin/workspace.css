@@ -1,3 +1,4 @@
+html, body, #controlAddIn { height: 100%; margin: 0; }
 .ala-shell { --bg: #ffffff; --fg: #1f1f1f; --muted: #595959; --line: #e0e0e0; --accent: #00707a; --hover: #f2f6f6; --error: #a4262c;
   position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 "Segoe UI", system-ui, sans-serif; }
 .ala-shell[data-theme="dark"] { --bg: #1b1b1b; --fg: #f0f0f0; --muted: #bdbdbd; --line: #3a3a3a; --accent: #4cc2cc; --hover: #262c2c; --error: #ff99a4; }

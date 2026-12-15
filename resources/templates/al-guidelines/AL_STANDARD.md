@@ -1,22 +1,22 @@
-# AL-Entwicklungsstandard (AL Agentura, Regelstand 1.0)
+# AL-Entwicklungsstandard (AL Agentura, Regelstand 1.1)
 
 Verbindlich vor jeder Arbeit an AL-Code. Offline vollständig; die Links dienen der Nachprüfung.
 
 ## Ebenen
-- **[P] Plattform:** von Business Central, Compiler oder Analyzer vorgegeben.
+- **[P] Plattform:** vom Compiler oder von Business Central selbst erzwungen oder festgelegt (Sprache, Laufzeitverhalten, `app.json`-Schema). Analyzer-Regeln und Marktplatz-Vorgaben sind [E], sofern der Compiler sie nicht verweigert.
 - **[E] Empfehlung:** Community-/Microsoft-Praxis (u. a. AL Guidelines); Abweichung begründen.
-- **[K] Konvention:** Festlegung dieses Projekts; steht in `docs/CONVENTIONS.md` und hat Vorrang vor [E].
+- **[K] Konvention:** Festlegung dieses Projekts; steht in `docs/CONVENTIONS.md` (im Projektstamm) und hat Vorrang vor [E].
 
 Versionshinweise („ab Runtime x“) gegen `runtime` in `app.json` prüfen. Nicht verfügbare Sprachmittel nicht verwenden.
 
 ## Kernregeln (immer)
 - **K-01 [E]** Erst Bestand lesen: `app.json`, betroffene Objekte, Events, Tests, vorhandene Muster. Bestehende Konvention schlägt Empfehlung.
-- **K-02 [P]** Standardobjekte nie ändern; Table-/Page-Extensions, Events und veröffentlichte Erweiterungspunkte nutzen. BC-Standardprozesse (Buchen, Nummernserien, Dimensionen, Freigaben) wiederverwenden statt nachbauen.
+- **K-02 [P]** Standardobjekte lassen sich nicht ändern; Erweiterungen laufen über Table-/Page-Extensions, Events und veröffentlichte Erweiterungspunkte. *Empfehlung dazu:* BC-Standardprozesse (Buchen, Nummernserien, Dimensionen, Freigaben) wiederverwenden statt nachbauen.
 - **K-03 [P]** Objekt- und Feld-IDs nur aus `idRanges`; Objektnamen höchstens 30 Zeichen inklusive Prefix/Suffix.
 - **K-04 [E]** Filter vor jedem Datenzugriff; keine Datenbankzugriffe in Schleifen, wenn eine mengenorientierte Lösung möglich ist.
 - **K-05 [E]** Fachlogik in Codeunits, nicht in Page-Triggern; Feldänderungen mit `Validate`, wenn Trigger-Logik gelten soll.
 - **K-06 [E]** Kein `Commit` ohne begründete Transaktionsgrenze; Fehler nie still schlucken.
-- **K-07 [P]** Neue Tabellen erhalten Berechtigungssätze und `DataClassification`; Berechtigungen nie umgehen.
+- **K-07 [E]** Neue Tabellen erhalten Berechtigungssätze und `DataClassification` (Analyzer und AppSource prüfen das, der Compiler erzwingt es nicht); Berechtigungen nie umgehen.
 - **K-08 [E]** Sichtbare Texte als übersetzbare `Label`/`Caption`/`ToolTip`; keine Secrets im Code.
 - **K-09 [K]** Compiler, Analyzer und Tests nur als bestanden melden, wenn sie ausgeführt wurden.
 - **K-10 [E]** Nur die im Ticket verlangte Änderung; keine Massen-Refactorings, keine erfundene Fachlogik.

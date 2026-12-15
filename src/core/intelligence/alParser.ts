@@ -39,7 +39,9 @@ export function parseAl(source: string): AlParseResult {
   if (bare.split('{').length !== bare.split('}').length) uncertainties.push('Klammern sind unausgeglichen; Datei möglicherweise unvollständig.');
   if (/^[ \t]*#(if|else|endif)\b/im.test(code)) uncertainties.push('Präprozessorzweige nicht ausgewertet.');
   const objects: AlObject[] = [], addIns: AlAddIn[] = [];
-  const headers = [...code.matchAll(HEADER)].filter(match => match[2] !== undefined || match[3] !== undefined);
+  // `page "X" = X,` inside a permission list names an object, it does not declare one.
+  const headers = [...code.matchAll(HEADER)].filter(match => (match[2] !== undefined || match[3] !== undefined) &&
+    !/^[ \t]*=/.test(code.slice(match.index + match[0].length)));
   for (const match of headers) {
     const type = match[1].toLowerCase(), line = code.slice(0, match.index).split('\n').length;
     if (!match[3]) { uncertainties.push(`Zeile ${line}: ${type} ohne lesbaren Namen.`); continue; }

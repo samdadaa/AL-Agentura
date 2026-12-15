@@ -1,5 +1,5 @@
 /** The versioned AL rule library shipped with the extension and copied into every AL project. */
-export const GUIDELINE_VERSION = '1.0';
+export const GUIDELINE_VERSION = '1.1';
 export const GUIDELINE_IDS = ['AL_STANDARD.md', 'al/CODE_STYLE.md', 'al/ARCHITECTURE.md', 'al/PERFORMANCE.md', 'al/EVENTS.md', 'al/ERROR_HANDLING.md',
   'al/TESTING.md', 'al/SECURITY.md', 'al/DATA_UPGRADE.md', 'al/UI_TEXT.md', 'al/ANALYZERS.md', 'al/INTEGRATION.md'] as const;
 export const guidelinePath = (id: string) => `docs/engineering/${id}`;

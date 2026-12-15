@@ -39,3 +39,8 @@ test('Index covers apps, add-in resources, duplicates per type and app, tests an
   assert.deepEqual(index.harness, ['harness/run.mjs']);
   assert.ok(index.objects.every(o => o.method === 'al-header' && o.file));
 });
+
+test('Names in a permission list are references, not object declarations', () => {
+  const result = parseAl('permissionset 50100 "App UI"\n{\n    Permissions =\n        page "App Page" = X,\n        codeunit "App Mgt" = X,\n        tabledata Customer = R;\n}\n');
+  assert.deepEqual(result.objects.map(object => [object.type, object.name]), [['permissionset', 'App UI']]);
+});

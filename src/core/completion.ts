@@ -29,8 +29,31 @@ function derivedId(appId: string): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
+/** Values the user confirms for the test app, the only app.json this extension writes. */
+export interface TestAppChoices { readonly publisher: string; readonly idFrom: number; readonly idTo: number; }
+
+/** The proposal continues behind the app range with the same width; the user may change it. */
+export function proposeTestApp(appJson: string): TestAppChoices | undefined {
+  const metadata = parseAppJson(appJson);
+  const range = metadata.idRanges?.[0];
+  if (!metadata.publisher || !range) return undefined;
+  return { publisher: metadata.publisher, idFrom: range.to + 1, idTo: range.to + (range.to - range.from) + 1 };
+}
+
+/** Message for an invalid choice; undefined when it is usable. */
+export function validateTestApp(choices: { readonly publisher: string; readonly idFrom: number; readonly idTo: number }, appJson: string): string | undefined {
+  if (!choices.publisher.trim()) return 'Publisher eingeben.';
+  if (choices.publisher.trim().length > 100 || /[\u0000-\u001f]/.test(choices.publisher)) return 'Publisher: höchstens 100 Zeichen, keine Steuerzeichen.';
+  if (!Number.isInteger(choices.idFrom) || !Number.isInteger(choices.idTo)) return 'ID-Bereich: ganze Zahlen angeben.';
+  if (choices.idFrom < 1 || choices.idTo > 2147483647) return 'ID-Bereich: Werte zwischen 1 und 2147483647.';
+  if (choices.idFrom > choices.idTo) return 'ID-Bereich: „von“ darf nicht größer als „bis“ sein.';
+  const range = parseAppJson(appJson).idRanges?.[0];
+  if (range && choices.idFrom <= range.to && choices.idTo >= range.from) return `ID-Bereich überschneidet sich mit dem der App (${range.from}–${range.to}).`;
+  return undefined;
+}
+
 /** Takes every technical value from Microsoft's app.json; nothing is asked twice or invented. */
-export function completionSpec(wanted: ArchitectureSpec, appJson: string, place: Placement): ArchitectureSpec {
+export function completionSpec(wanted: ArchitectureSpec, appJson: string, place: Placement, choices?: TestAppChoices): ArchitectureSpec {
   const metadata = parseAppJson(appJson);
   const raw = JSON.parse(appJson.replace(/^﻿/, '')) as Record<string, unknown>;
   const range = metadata.idRanges?.[0];
@@ -44,7 +67,8 @@ export function completionSpec(wanted: ArchitectureSpec, appJson: string, place:
   const main = { id: 'app', name, path: place.appPath, role: 'app' as const, ...(al ? { al } : {}) };
   const test = place.testApp ? [{ id: 'test', name: `${name} Test`, path: 'Test', role: 'test' as const, dependsOn: ['app'],
     // The test range continues behind the app range; both are shown in the preview.
-    ...(al ? { al: { ...al, appId: derivedId(al.appId!), appName: `${name} Test`, idFrom: al.idTo + 1, idTo: al.idTo + (al.idTo - al.idFrom) + 1 } } : {}) }] : [];
+    ...(al ? { al: { ...al, appId: derivedId(al.appId!), appName: `${name} Test`, publisher: choices?.publisher.trim() ?? al.publisher,
+      idFrom: choices?.idFrom ?? al.idTo + 1, idTo: choices?.idTo ?? al.idTo + (al.idTo - al.idFrom) + 1 } } : {}) }] : [];
   const features = wanted.features.filter(feature => place.testApp || feature !== 'test-app');
   const unknowns = [...wanted.unknowns, ...(al ? [] : ['app.json enthält nicht alle Angaben; IDs und Runtime prüfen.'])];
   return validateSpec(JSON.parse(JSON.stringify({ ...wanted, name, features, recommended: wanted.recommended.filter(feature => features.includes(feature)),

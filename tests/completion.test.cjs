@@ -54,3 +54,18 @@ test('A wizard draft is validated, ages out and takes the newly entered name', (
     assert.equal(readDraft(stored, 'Neu', 1000 + 8 * 24 * 3600_000), undefined);
   } finally { Module._load = load; }
 });
+
+test('Publisher and ID range of the test app are proposed, editable and checked', () => {
+  const { proposeTestApp, validateTestApp } = require('../out/core/completion');
+  const proposal = proposeTestApp(appJson);
+  assert.deepEqual(proposal, { publisher: 'Default publisher', idFrom: 50150, idTo: 50199 });
+  const place = placement(wanted, 'Billing', true);
+  const chosen = { publisher: ' Contoso ', idFrom: 60000, idTo: 60099 };
+  assert.equal(validateTestApp(chosen, appJson), undefined);
+  const test = completionSpec(wanted, appJson, place, chosen).apps[1];
+  assert.deepEqual([test.al.publisher, test.al.idFrom, test.al.idTo], ['Contoso', 60000, 60099]);
+  const app = completionSpec(wanted, appJson, place, chosen).apps[0];
+  assert.equal(app.al.publisher, 'Default publisher', 'the app itself stays as Microsoft wrote it');
+  for (const [bad, pattern] of [[{ ...chosen, publisher: ' ' }, /Publisher/], [{ ...chosen, idFrom: 60100 }, /größer/], [{ ...chosen, idFrom: 1.5 }, /ganze/],
+    [{ ...chosen, idFrom: 50140, idTo: 50160 }, /überschneidet/], [{ ...chosen, idFrom: 0 }, /zwischen/]]) assert.match(validateTestApp(bad, appJson), pattern);
+});

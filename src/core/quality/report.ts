@@ -1,11 +1,11 @@
 export type GateStatus = 'pass' | 'fail' | 'blocked' | 'skipped' | 'cancelled';
 export interface GateResult {
   readonly id: string; readonly title: string; readonly required: boolean; readonly status: GateStatus; readonly kind?: string;
-  readonly reason: string; readonly file?: string; readonly next?: string; readonly log?: string; readonly durationMs: number;
+  readonly excluded?: boolean; readonly reason: string; readonly file?: string; readonly next?: string; readonly log?: string; readonly durationMs: number;
 }
 export interface GateReport {
   readonly status: 'pass' | 'fail' | 'blocked' | 'cancelled';
-  readonly fingerprint: string; readonly date: string; readonly results: readonly GateResult[];
+  readonly fingerprint: string; readonly date: string; readonly notExecutedRequired?: readonly string[]; readonly results: readonly GateResult[];
 }
 
 export function parseGateReport(text: string): GateReport {

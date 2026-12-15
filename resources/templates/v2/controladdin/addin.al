@@ -3,8 +3,8 @@ controladdin "{{ADDIN_NAME}}"
     Scripts = '{{BASE}}/Scripts/core.js', '{{BASE}}/Scripts/ui.js';
     StartupScript = '{{BASE}}/Scripts/startup.js';
     StyleSheets = '{{BASE}}/Styles/workspace.css';
-    RequestedHeight = 600;
-    MinimumHeight = 320;
+    RequestedHeight = 800;
+    MinimumHeight = 480;
     HorizontalStretch = true;
     VerticalStretch = true;
 

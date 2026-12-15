@@ -1,6 +1,6 @@
 # Tests
 
-- **TS-01 [P]** Test-Codeunits mit `Subtype = Test` und `[Test]`-Prozeduren in einer eigenen Test-App, die von der App abhängt – nie umgekehrt.
+- **TS-01 [P]** Test-Codeunits tragen `Subtype = Test` und `[Test]`-Prozeduren. *Empfehlung dazu:* Tests liegen in einer eigenen Test-App, die von der App abhängt – nie umgekehrt.
 - **TS-02 [E]** Aufbau GIVEN / WHEN / THEN; ein Verhalten je Test; sprechende Namen.
 - **TS-03 [E]** Zusicherungen über `Library Assert` (Abhängigkeit in der Test-App); `asserterror` plus Prüfung des erwarteten Fehlers.
 - **TS-04 [E]** Testdaten selbst anlegen, isoliert und wiederholbar; keine Annahmen über Cronus-Daten oder echte Kundendaten.

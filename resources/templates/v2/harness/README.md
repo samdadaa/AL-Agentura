@@ -29,7 +29,7 @@ Befehle laufen ohne Shell; erlaubt sind nur Programme aus `allowedExecutables`. 
 Compiler, Analyzer und .NET werden automatisch aus der installierten AL-Language-Erweiterung und den üblichen .NET-Orten ermittelt. Abweichende Orte: `AL_EXTENSION_PATH`, `ALC_DLL`, `DOTNET_PATH`. Symbole je App mit „AL: Download symbols“ laden. `node harness/run.mjs --doctor` zeigt, was gefunden wird. App wird vor der Test-App gebaut; Ausgabe nach `.output/`.
 
 ## Manuelle Nachweise (`harness/evidence/manual.json`)
-Fingerprint aus der letzten Ausgabe bzw. `latest.json` übernehmen; nach Inhaltsänderungen wird der Nachweis ungültig.
+Fingerprint aus der letzten Ausgabe bzw. `harness/evidence/latest.json` übernehmen (die Datei `manual.json` entsteht mit dem ersten Eintrag); nach Inhaltsänderungen wird der Nachweis ungültig.
 
 ```json
 { "ui-theme": { "status": "pass", "date": "2027-01-15", "note": "Light und Dark im BC-Client", "fingerprint": "<vollständiger Fingerprint>" } }

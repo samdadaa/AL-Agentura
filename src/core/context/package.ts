@@ -1,7 +1,7 @@
 import { ArchitectureSpec } from '../architecture/spec';
 import { moduleDocPath } from '../architecture/documents';
 import { moduleFolder } from '../architecture/planner';
-import { describeMeasurement, Measurement, measure } from '../finops/measure';
+import { describeMeasurement, Measurement, measure } from './measure';
 import { ProjectIndex } from '../intelligence/index';
 import { gatesFor } from '../quality/gates';
 import { AL_STANDARD_PATH, relevantGuidelines } from '../guidelines';
@@ -92,7 +92,9 @@ export function buildContextPackage(input: ContextInput): ContextPackage {
     if (documents[STANDARD_PATH] !== undefined) embed(STANDARD_PATH, true);
     else { missing.push(STANDARD_PATH); warnings.push('ControlAddIn ohne Regelprofil: über „Improve Project“ ergänzen.'); }
   }
-  const ticketSection = `## Ticket ${input.ticket.id}: ${input.ticket.title}\n\n${input.ticket.body}\n`;
+  const many = (input.ticket.ids?.length ?? 0) > 1;
+  const ticketSection = many ? `## Tickets (${input.ticket.ids!.length}): ${input.ticket.ids!.join(', ')}\n\n${input.ticket.body}\n`
+    : `## Ticket ${input.ticket.id}: ${input.ticket.title}\n\n${input.ticket.body}\n`;
   used += ticketSection.length;
   sections.push(ticketSection);
   for (const item of selected) if (item.spec) embed(moduleDocPath(item.spec), false);
@@ -119,7 +121,8 @@ export function buildContextPackage(input: ContextInput): ContextPackage {
     ...(gates.length ? ['', '### Pflichtgates', ...gates.map(gate => `- ${gate.id}: ${gate.title}`)] : []), ''].join('\n'));
 
   const header = ['# Kontextpaket', '',
-    `Auftrag: Bearbeite ausschließlich Ticket ${input.ticket.id}. Prüfe zuerst den Bestand, implementiere, führe die Pflichtgates aus, dokumentiere die Nachweise und halte bei Scope-Konflikten an.`,
+    many ? `Auftrag: Bearbeite ausschließlich diese ${input.ticket.ids!.length} Tickets, in dieser Reihenfolge und selbstständig ohne Zwischenabnahmen: ${input.ticket.ids!.join(', ')}. Prüfe zuerst den Bestand, implementiere, führe die Pflichtgates aus, dokumentiere die Nachweise je Ticket und halte bei Scope-Konflikten an.`
+      : `Auftrag: Bearbeite ausschließlich Ticket ${input.ticket.id}. Prüfe zuerst den Bestand, implementiere, führe die Pflichtgates aus, dokumentiere die Nachweise und halte bei Scope-Konflikten an.`,
     ...(omitted.length ? ['', 'Ausgelassen:', ...omitted.map(item => `- ${item.path}: ${item.reason}`)] : []),
     ...(missing.length ? ['', 'Fehlend/unbekannt:', ...missing.map(item => `- ${item}`)] : []), ''].join('\n');
   const text = [header, ...sections].join('\n');
