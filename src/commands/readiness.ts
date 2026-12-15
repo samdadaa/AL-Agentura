@@ -2,7 +2,8 @@ import * as vscode from 'vscode';
 import { AL_EXTENSION_ID } from '../core/completion';
 import { evaluateReadiness, Readiness } from '../core/readiness';
 import { Logger } from '../logging/logger';
-import { showReport } from '../ui/reportView';
+import { readinessPage } from '../core/ui/pages';
+import { Cockpit } from '../ui/cockpit/panel';
 import { resolveWorkspaceRoot } from '../workspace/resolveWorkspace';
 import { QUALITY_GATES_COMMAND, runDoctor } from './qualityGates';
 import { runCommand } from './runCommand';
@@ -25,43 +26,42 @@ async function ensureALLanguage(): Promise<boolean> {
   return true;
 }
 
-export function registerReadinessCommand(extensionUri: vscode.Uri, logger: Logger): vscode.Disposable {
+export function registerReadinessCommand(extensionUri: vscode.Uri, logger: Logger, cockpit: Cockpit): vscode.Disposable {
   return vscode.commands.registerCommand(READINESS_COMMAND, async (): Promise<Readiness | undefined> => {
     let readiness: Readiness | undefined;
     await runCommand(logger, async () => {
       const root = await resolveWorkspaceRoot();
       if (!root) return;
       if (root.scheme !== 'file') { void vscode.window.showWarningMessage('AL Agentura: Die Readiness-Prüfung benötigt einen lokalen oder Remote-Ordner mit Dateizugriff.'); return; }
-      const facts = await runDoctor(extensionUri, root.fsPath);
-      readiness = evaluateReadiness(facts, Boolean(vscode.extensions.getExtension(AL_EXTENSION_ID)));
-      const marks = { ok: '✔', open: '✖', unknown: '?' };
-      showReport('readiness', 'AL Agentura: Readiness', [
-        { heading: 'Stand', items: [readiness.title, `Ordner: ${root.fsPath}`] },
-        { heading: 'Prüfpunkte', columns: ['', 'Punkt', 'Befund'], rows: readiness.checks.map(check => [marks[check.state], check.title, check.detail]) }
-      ]);
+      const check = async () => evaluateReadiness(await runDoctor(extensionUri, root.fsPath), Boolean(vscode.extensions.getExtension(AL_EXTENSION_ID)));
+      readiness = await check();
+      let shown = readiness;
       logger.info(`Readiness: ${readiness.stage}.`);
-      const current = readiness;
-      // Not awaited: the command result must not depend on the user picking an action.
-      void offer(root, current).catch(() => undefined);
+      // The result is shown; the command does not wait for what the user does next.
+      cockpit.open(() => ({
+        render: () => readinessPage(shown, root.fsPath),
+        onEvent: async event => {
+          if (event.type !== 'action') return;
+          if (event.id === 'recheck') shown = await check();
+          else await act(root, event.id);
+        }
+      }));
     }, 'Readiness');
     return readiness;
   });
 }
 
-async function offer(root: vscode.Uri, readiness: Readiness): Promise<void> {
-  const chosen = await vscode.window.showQuickPick(readiness.actions.map(action => ({ label: action.label, id: action.id })),
-    { title: `Readiness: ${readiness.title}`, placeHolder: 'Nächsten Schritt wählen; Escape: nur ansehen' });
-  if (!chosen) return;
-  if (chosen.id === 'open-launch') {
+async function act(root: vscode.Uri, id: string): Promise<void> {
+  if (id === 'open-launch') {
     const files = await vscode.workspace.findFiles(new vscode.RelativePattern(root, '{.vscode,*/.vscode}/launch.json'), undefined, 5);
     if (files.length) await vscode.window.showTextDocument(files[0]);
     else void vscode.window.showInformationMessage('AL Agentura: Keine launch.json vorhanden. „AL: Go!“ oder die AL-Debugkonfiguration legt sie an.');
-  } else if (chosen.id === 'download-symbols') {
+  } else if (id === 'download-symbols') {
     // Microsoft's command talks to the environment from launch.json and asks for sign-in itself.
     if (await ensureALLanguage()) await vscode.commands.executeCommand('al.downloadSymbols');
-  } else if (chosen.id === 'install-al') await ensureALLanguage();
-  else if (chosen.id === 'create-project') void vscode.window.showInformationMessage('AL Agentura: AL-Projekt anlegen (z. B. „AL: Go!“), Ordner öffnen, dann „AL Agent: Complete AL Project“.');
-  else if (chosen.id === 'run-gates') await vscode.commands.executeCommand(QUALITY_GATES_COMMAND);
-  else if (chosen.id === 'improve') await vscode.commands.executeCommand('alAgentura.improveProject');
+  } else if (id === 'install-al') await ensureALLanguage();
+  else if (id === 'create-project') void vscode.window.showInformationMessage('AL Agentura: AL-Projekt anlegen (z. B. „AL: Go!“), Ordner öffnen, dann „Projekt ergänzen“ in der AL-Agentura-Übersicht.');
+  else if (id === 'run-gates') await vscode.commands.executeCommand(QUALITY_GATES_COMMAND);
+  else if (id === 'improve') await vscode.commands.executeCommand('alAgentura.improveProject');
   else void vscode.window.showInformationMessage('AL Agentura: app.json mit „AL: Go!“ oder von Hand vervollständigen; vorhandene Dateien bleiben unverändert.');
 }

@@ -17,16 +17,3 @@ export function readDraft(value: unknown, name: string, now: number): Architectu
     return validateSpec({ ...spec, name, apps: spec.apps.map(app => (app.name === spec.name ? { ...app, name } : app)) });
   } catch { return undefined; }
 }
-
-/** undefined = start over or nothing stored; cancelling the question also starts nothing. */
-export async function offerDraft(state: vscode.Memento, name: string): Promise<{ spec?: ArchitectureSpec } | undefined> {
-  const stored = state.get<{ spec?: { name?: string } }>(DRAFT_KEY);
-  const spec = readDraft(stored, name, Date.now());
-  if (!spec) return {};
-  const choice = await vscode.window.showQuickPick([
-    { label: 'Letzten Entwurf fortsetzen', description: `Eingaben zu „${stored?.spec?.name ?? name}“`, resume: true },
-    { label: 'Neu beginnen', resume: false }
-  ], { title: 'Architektur: nicht abgeschlossener Entwurf', ignoreFocusOut: true });
-  if (!choice) return undefined;
-  return choice.resume ? { spec } : {};
-}

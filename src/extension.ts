@@ -7,20 +7,25 @@ import { registerQualityGatesCommand } from './commands/qualityGates';
 import { registerReadinessCommand } from './commands/readiness';
 import { registerStartCommand } from './commands/start';
 import { createLogger } from './logging/logger';
+import { Cockpit } from './ui/cockpit/panel';
+import { HOME_VIEW, HomeView } from './ui/cockpit/sidebar';
 import { registerSuggestionProvider } from './ui/suggestions';
 
 export function activate(context: vscode.ExtensionContext): void {
   const logger = createLogger();
+  const cockpit = new Cockpit(context.extensionUri, logger);
+  const home = new HomeView(context.extensionUri, logger);
   context.subscriptions.push(
-    logger,
-    registerCompleteProjectCommand(context.extensionUri, context.globalState, logger),
+    logger, cockpit, home,
+    vscode.window.registerWebviewViewProvider(HOME_VIEW, home),
+    registerCompleteProjectCommand(context.extensionUri, context.globalState, logger, cockpit),
     registerStartCommand(logger),
-    registerImproveProjectCommand(context.extensionUri, logger),
-    registerContextCommand(context.extensionUri, context.workspaceState, logger),
-    registerDriftCommand(context.extensionUri, context.workspaceState, logger),
+    registerImproveProjectCommand(context.extensionUri, context.workspaceState, logger, cockpit),
+    registerContextCommand(context.extensionUri, context.workspaceState, logger, cockpit),
+    registerDriftCommand(context.extensionUri, context.workspaceState, logger, cockpit),
     watchDrift(context.extensionUri),
-    registerQualityGatesCommand(context.extensionUri, logger),
-    registerReadinessCommand(context.extensionUri, logger),
+    registerQualityGatesCommand(context.extensionUri, logger, cockpit),
+    registerReadinessCommand(context.extensionUri, logger, cockpit),
     registerSuggestionProvider()
   );
   logger.info('Erweiterung aktiviert.');

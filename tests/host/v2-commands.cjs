@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const { randomUUID } = require('node:crypto');
 const vscode = require('vscode');
-const driver = require('./preview-driver.cjs');
+const cockpit = require('./cockpit-driver.cjs');
 
 exports.run = async function () {
   const io = vscode.workspace.fs;
@@ -20,62 +20,106 @@ exports.run = async function () {
   const messages = [], warnings = [];
   const untitled = () => vscode.workspace.textDocuments.filter(d => d.isUntitled || d.isDirty).length;
   const documentsBefore = untitled();
-  let answers = {};
   try {
     for (const [path, text] of Object.entries(before)) await write(path, text);
     // Commands resolve the root through the folder dialog because the test host has no workspace.
     vscode.window.showOpenDialog = async () => [root];
-    vscode.window.showInputBox = async () => '';
+    // The flows are driven through the cockpit panel; a picker or input box would be a regression to popup chains.
+    vscode.window.showInputBox = async () => { throw new Error('Unerwartete Eingabeaufforderung'); };
     vscode.window.showInformationMessage = async message => { messages.push(message); return undefined; };
-    vscode.window.showWarningMessage = async (message, options, ...items) => { warnings.push({ message, detail: options?.detail }); return answers.warning?.(items); };
-    vscode.window.showQuickPick = async (items, spec) => answers.pick(items, spec);
+    vscode.window.showWarningMessage = async (message, options, ...items) => { warnings.push({ message, detail: options?.detail }); return undefined; };
+    vscode.window.showQuickPick = async () => { throw new Error('Unerwarteter Quick Pick'); };
 
-    answers.pick = items => items.filter(item => ['harness'].includes(item.feature) || item.adapter === 'claude');
-    const restore = driver.install(() => 'confirm');
-    let result;
-    try { result = await vscode.commands.executeCommand('alAgentura.improveProject'); }
-    finally { restore(); }
-    assert.equal(result.status, 'applied', JSON.stringify({ result, warnings }));
-    for (const [path, text] of Object.entries(before)) assert.equal(await read(path), text, `${path} stays byte-identical`);
-    assert.equal(await read('CLAUDE.md'), '@AGENTS.md\n');
-    assert.ok(await io.stat(at('harness/run.mjs')));
-    const restoreAgain = driver.install(() => 'confirm');
+    const ui = cockpit.install();
+    const errors = [], showError = vscode.window.showErrorMessage;
+    vscode.window.showErrorMessage = async message => { errors.push(message); };
     try {
-      answers.pick = items => items.filter(item => item.feature === 'harness');
-      const second = await vscode.commands.executeCommand('alAgentura.improveProject');
-      assert.equal(second?.createdPaths.length ?? 0, 0, 'second application is idempotent');
-    } finally { restoreAgain(); }
+      // Improve: finding → selection → preview → run, driven through the panel like a user would.
+      let pending = vscode.commands.executeCommand('alAgentura.improveProject');
+      await ui.waitId('improve-findings');
+      await ui.act('next');
+      await ui.waitId('improve-select');
+      await ui.set('features', ['harness']);
+      await ui.set('adapters', ['claude']);
+      await ui.act('next');
+      const preview = await ui.waitId('improve-preview');
+      assert.ok(JSON.stringify(preview.blocks).includes('harness'), 'the preview tree lists the harness');
+      for (const [path, text] of Object.entries(before)) assert.equal(await read(path), text, `${path} untouched by the preview`);
+      assert.equal(await io.stat(at('harness/run.mjs')).then(() => true, () => false), false, 'nothing is written before the confirmed run');
+      await ui.act('next');
+      await ui.waitId('improve-run');
+      await ui.act('apply');
+      const done = await ui.waitId('improve-done');
+      assert.ok(JSON.stringify(done).includes('Ergänzung abgeschlossen'));
+      const result = await pending;
+      assert.equal(result.status, 'applied', JSON.stringify({ result, warnings }));
+      for (const [path, text] of Object.entries(before)) assert.equal(await read(path), text, `${path} stays byte-identical`);
+      assert.equal(await read('CLAUDE.md'), '@AGENTS.md\n');
+      assert.ok(await io.stat(at('harness/run.mjs')));
+      // Second application: nothing to add, so the run action is disabled and closing leaves everything as it is.
+      pending = vscode.commands.executeCommand('alAgentura.improveProject');
+      await ui.waitId('improve-findings');
+      await ui.act('next');
+      await ui.set('features', ['harness']);
+      await ui.set('adapters', []);
+      await ui.act('next');
+      await ui.waitId('improve-preview');
+      await ui.act('next');
+      const second = await ui.waitId('improve-run');
+      assert.equal(second.actions.find(item => item.id === 'apply').disabled, true, 'second application is idempotent');
+      ui.close();
+      assert.equal(await pending, undefined);
 
-    answers.pick = (items, spec) => (spec.title === 'Kontextpaket: ein oder mehrere Tickets wählen' ? [items[0]] : spec.title === 'Kontext übergeben' ? items[1] : []);
-    await vscode.commands.executeCommand('alAgentura.createContextPackage');
-    assert.match(await vscode.env.clipboard.readText(), /ausschließlich Ticket T-001/);
-    // Several tickets at once: one package, one prompt, and the drift check follows the chosen set.
-    answers.pick = (items, spec) => (spec.title === 'Kontextpaket: ein oder mehrere Tickets wählen' ? items : spec.title === 'Kontext übergeben' ? items[1] : []);
-    await vscode.commands.executeCommand('alAgentura.createContextPackage');
-    assert.match(await vscode.env.clipboard.readText(), /diese Tickets aus TODO\.md.*T-001, T-002/);
-    await vscode.commands.executeCommand('alAgentura.checkContextDrift');
+      // Context package for one ticket, then for several.
+      await vscode.commands.executeCommand('alAgentura.createContextPackage');
+      await ui.waitId('context-tickets');
+      await ui.set('tickets', ['T-001']);
+      await ui.act('next');
+      await ui.waitId('context-modules');
+      await ui.act('create');
+      await ui.waitId('context-result');
+      await ui.act('copy-prompt');
+      assert.match(await vscode.env.clipboard.readText(), /ausschließlich Ticket T-001/);
+      await ui.act('restart');
+      await ui.waitId('context-tickets');
+      await ui.set('tickets', ['T-001', 'T-002']);
+      await ui.act('next');
+      await ui.act('create');
+      await ui.waitId('context-result');
+      await ui.act('copy-prompt');
+      assert.match(await vscode.env.clipboard.readText(), /diese Tickets aus TODO\.md.*T-001, T-002/);
+      await vscode.commands.executeCommand('alAgentura.checkContextDrift');
+      const drift = await ui.waitId('drift');
+      assert.ok(JSON.stringify(drift).includes('T-001'), 'the drift view lists the stored package');
 
-    // Declined confirmation runs nothing.
-    answers.warning = () => undefined;
-    assert.equal(await vscode.commands.executeCommand('alAgentura.runQualityGates'), undefined);
-    assert.match(warnings.at(-1).detail, /dotnet/);
-    // Real run with the bundled runner inside the extension host.
-    answers.warning = items => items[1];
-    answers.pick = () => undefined;
-    const report = await vscode.commands.executeCommand('alAgentura.runQualityGates');
-    const byId = Object.fromEntries(report.results.map(item => [item.id, item.status]));
-    assert.equal(byId['app-json'], 'pass', JSON.stringify(report.results));
-    assert.equal(byId['al-build-app'], 'blocked');
-    // The hand-written AGENTS.md does not lead to the AL rules yet; the gate says so instead of passing.
-    assert.deepEqual(report.results.filter(item => item.status === 'fail').map(item => [item.id, item.file]), [['guidelines', 'AGENTS.md']]);
-    assert.equal(report.status, 'fail');
-    assert.ok(await io.stat(at('harness/evidence/latest.json')));
+      // Quality gates: the confirmation lists the project commands; closing runs nothing.
+      let gates = vscode.commands.executeCommand('alAgentura.runQualityGates');
+      const confirm = await ui.waitId('gates');
+      assert.ok(confirm.actions.some(item => item.id === 'run'));
+      assert.match(JSON.stringify(confirm.blocks), /dotnet/);
+      ui.close();
+      assert.equal(await gates, undefined);
+      assert.equal(await io.stat(at('harness/evidence/latest.json')).then(() => true, () => false), false, 'a declined confirmation writes no evidence');
+      // Real run with the bundled runner inside the extension host.
+      gates = vscode.commands.executeCommand('alAgentura.runQualityGates');
+      await ui.waitId('gates');
+      await ui.act('run-evidence');
+      await ui.waitId('gates-result');
+      const report = await gates;
+      const byId = Object.fromEntries(report.results.map(item => [item.id, item.status]));
+      assert.equal(byId['app-json'], 'pass', JSON.stringify(report.results));
+      assert.equal(byId['al-build-app'], 'blocked');
+      // The hand-written AGENTS.md does not lead to the AL rules yet; the gate says so instead of passing.
+      assert.deepEqual(report.results.filter(item => item.status === 'fail').map(item => [item.id, item.file]), [['guidelines', 'AGENTS.md']]);
+      assert.equal(report.status, 'fail');
+      assert.ok(await io.stat(at('harness/evidence/latest.json')));
+      ui.close();
+    } finally { ui.restore(); vscode.window.showErrorMessage = showError; }
 
-    answers.pick = () => undefined;
     await vscode.commands.executeCommand('alAgentura.start');
     await measureLargeProject(base);
     assert.equal(untitled(), documentsBefore, 'no V2 command leaves untitled or dirty documents');
-    console.log('V2 commands host suite passed (improve, idempotence, context, drift, gates, preview, start).');
+    console.log('V2 commands host suite passed (improve, idempotence, context, drift, gates, start) through the cockpit panel.');
   } finally {
     vscode.window.showQuickPick = original.pick; vscode.window.showInputBox = original.input; vscode.window.showInformationMessage = original.info;
     vscode.window.showWarningMessage = original.warning; vscode.window.showOpenDialog = original.dialog;

@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const { randomUUID } = require('node:crypto');
 const vscode = require('vscode');
-const driver = require('./preview-driver.cjs');
+const cockpit = require('./cockpit-driver.cjs');
 
 /**
  * Completing a project of the shape AL: Go! (AL Language 18.1) writes, including the files Microsoft's
@@ -103,18 +103,32 @@ exports.run = async function (extension) {
     const messages = [];
     const dialog = vscode.window.showOpenDialog;
     vscode.window.showOpenDialog = async () => [app];
-    const restore = driver.install(() => 'confirm');
+    // The readiness check above left the real cockpit tab open; the driver needs a fresh panel.
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    const ui = cockpit.install();
+    const showError = vscode.window.showErrorMessage;
+    vscode.window.showErrorMessage = async message => { messages.push(message); };
     await io.delete(at(parent, 'docs/QUALITY.md'), { useTrash: false });
     try {
-      const completed = await vscode.commands.executeCommand('alAgentura.completeProject');
+      // A recorded project opens at the preview: no questions, only what is missing.
+      const pending = vscode.commands.executeCommand('alAgentura.completeProject');
+      const preview = await ui.waitId('setup-preview').catch(error => { throw new Error(`${error.message} ${JSON.stringify(messages)}`); });
+      assert.ok(JSON.stringify(preview.blocks).includes('docs/QUALITY.md'), 'the tree lists the missing file');
+      assert.equal(await exists(parent, 'docs/QUALITY.md'), false, 'the preview writes nothing');
+      await ui.act('next');
+      await ui.waitId('setup-run');
+      await ui.act('apply');
+      await ui.waitId('setup-done');
+      const completed = await pending;
       assert.equal(completed?.status, 'applied', JSON.stringify({ completed, messages }));
       // TODO.md was removed by the update section above; both missing files come back, nothing else.
       assert.deepEqual([...completed.createdPaths].sort(), ['TODO.md', 'docs/QUALITY.md']);
+      ui.close();
       vscode.window.showOpenDialog = async () => [base];
       vscode.window.showWarningMessage = async message => { messages.push(message); };
       assert.equal(await vscode.commands.executeCommand('alAgentura.completeProject'), undefined);
       assert.match(messages.at(-1), /Keine app.json/);
-    } finally { restore(); vscode.window.showOpenDialog = dialog; }
+    } finally { ui.restore(); vscode.window.showErrorMessage = showError; vscode.window.showOpenDialog = dialog; }
     // Own AL code: starters arrive as inert templates, never as AL sources.
     const legacy = vscode.Uri.joinPath(base, 'Own', 'Own');
     await io.createDirectory(vscode.Uri.joinPath(legacy, 'src'));

@@ -27,9 +27,10 @@ test('Runtime remains offline, declarative and has no command/UI filesystem writ
     if(!file.split(path.sep).join('/').endsWith('/commands/qualityGates.ts')) assert.doesNotMatch(text,/child_process/,file);
     else {
       assert.match(text,/!vscode\.workspace\.isTrusted/);
-      assert.match(text,/modal: true/);
+      // The confirmation is an inline step that lists the project commands; nothing runs before the explicit run action.
+      assert.match(text,/phase: 'confirm' \| 'running' \| 'result' = 'confirm'/);
       assert.match(text,/shell: false/);
-      assert.ok(text.indexOf('isTrusted')<text.indexOf('runBundledGates(extensionUri, root.fsPath'));
+      assert.ok(text.indexOf('workspace.isTrusted')<text.indexOf('cockpit.open('));
     }
     if(/\/(commands|ui)\//.test(file.split(path.sep).join('/'))) assert.doesNotMatch(text,/workspace\.fs\.(?:writeFile|copy|rename|delete|createDirectory)\s*\(/,file);
   }

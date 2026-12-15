@@ -3,6 +3,9 @@ import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { AL_EXTENSION_ID } from '../core/completion';
 import { GateReport, parseGateReport, sortedResults } from '../core/quality/report';
+import { ClientEvent, Page } from '../core/ui/model';
+import { gatesConfirmPage, gatesResultPage, gatesRunningPage } from '../core/ui/pages';
+import { Cockpit, Flow, FlowContext } from '../ui/cockpit/panel';
 import { DoctorFacts, parseDoctor } from '../core/readiness';
 import { validateRelativePath } from '../core/templateValidation';
 import { Logger } from '../logging/logger';
@@ -51,62 +54,95 @@ export function runDoctor(extensionUri: vscode.Uri, root: string): Promise<Docto
   });
 }
 
-export function registerQualityGatesCommand(extensionUri: vscode.Uri, logger: Logger): vscode.Disposable {
-  let running = false;
-  return vscode.commands.registerCommand(QUALITY_GATES_COMMAND, async (): Promise<GateReport | undefined> => {
-    if (running) { void vscode.window.showInformationMessage('AL Agentura: Quality Gates laufen bereits.'); return undefined; }
-    running = true;
-    let report: GateReport | undefined;
-    try {
-      await runCommand(logger, async () => {
-        if (!vscode.workspace.isTrusted) {
-          void vscode.window.showWarningMessage('AL Agentura: Quality Gates führen Programme aus und sind im eingeschränkten Modus gesperrt.');
-          return;
-        }
-        const root = await resolveWorkspaceRoot();
-        if (!root) return;
-        if (root.scheme !== 'file') { void vscode.window.showWarningMessage('AL Agentura: Gates benötigen einen lokalen Ordner.'); return; }
-        let config: { allowedExecutables?: string[]; gates?: { id: string; command?: string[] | null }[] };
-        let configHash: string;
-        try {
-          const bytes = await vscode.workspace.fs.readFile(vscode.Uri.joinPath(root, 'harness', 'harness.config.json'));
-          configHash = createHash('sha256').update(bytes).digest('hex');
-          config = JSON.parse(new TextDecoder().decode(bytes));
-        }
-        catch {
-          void vscode.window.showWarningMessage('AL Agentura: Keine lesbare harness/harness.config.json. Über „AL Agent: Improve Project“ die Fähigkeit Harness ergänzen.');
-          return;
-        }
-        const commands = (config.gates ?? []).filter(gate => gate.command?.length).map(gate => `${gate.id}: ${gate.command!.join(' ')}`);
-        const choice = await vscode.window.showWarningMessage('AL Agentura: Quality Gates jetzt ausführen?', {
-          modal: true, detail: `Ordner: ${root.fsPath}\n\nBefehle aus dem Projekt:\n${commands.join('\n') || '(nur eingebaute Prüfungen)'}\n\nNur bestätigen, wenn Sie diesem Projekt vertrauen.`
-        }, 'Ausführen', 'Ausführen und Nachweis speichern');
-        if (!choice) return;
-        report = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'AL Agentura: Quality Gates', cancellable: true },
-          (_progress, token) => runBundledGates(extensionUri, root.fsPath,
-            ['--expect-config', configHash, ...(choice === 'Ausführen' ? [] : ['--evidence'])], token));
-        logger.info(`Quality Gates beendet: ${report.status}.`);
-        const current = report;
-        // Not awaited: the command result must not depend on the user closing the list.
-        void showResults(root, current);
-      }, 'Quality Gates');
-      return report;
-    } finally { running = false; }
-  });
+interface GateConfig { readonly commands: readonly string[]; readonly hash: string }
+
+/** The confirmation names the exact commands from the project; the hash makes the run fail if the file changed after that. */
+async function readGateConfig(root: vscode.Uri): Promise<GateConfig | undefined> {
+  try {
+    const bytes = await vscode.workspace.fs.readFile(vscode.Uri.joinPath(root, 'harness', 'harness.config.json'));
+    const config = JSON.parse(new TextDecoder().decode(bytes)) as { gates?: { id: string; command?: string[] | null }[] };
+    return { hash: createHash('sha256').update(bytes).digest('hex'), commands: (config.gates ?? []).filter(gate => gate.command?.length).map(gate => `${gate.id}: ${gate.command!.join(' ')}`) };
+  } catch { return undefined; }
 }
 
-const KINDS: Record<string, string> = { text: 'Textprüfung', symbols: 'Symbole', compiler: 'Compiler', analyzer: 'Analyzer', test: 'Tests', command: 'Befehl', manual: 'manuell' };
+let active: GatesFlow | undefined;
 
-async function showResults(root: vscode.Uri, report: GateReport): Promise<void> {
-  const icon = { pass: '$(pass)', fail: '$(error)', blocked: '$(warning)', cancelled: '$(circle-slash)', skipped: '$(dash)' };
-  const picked = await vscode.window.showQuickPick(sortedResults(report).map(result => ({
-    label: `${icon[result.status]} ${result.id}`, description: `${result.status} · ${result.required ? 'Pflicht' : 'optional'}${result.kind ? ` · ${KINDS[result.kind] ?? result.kind}` : ''}`,
-    detail: [result.reason, result.file, result.status === 'pass' ? undefined : result.next].filter(Boolean).join(' · '), result
-  })), { title: `Quality Gates: ${report.status}${report.notExecutedRequired?.length ? ` (${report.notExecutedRequired.length} Pflichtprüfungen nicht ausgeführt)` : ''}`, placeHolder: 'Eintrag mit Datei wählen, um sie zu öffnen' });
-  const file = picked?.result.file;
-  if (!file) return;
-  try {
-    validateRelativePath(file);
-    await vscode.window.showTextDocument(vscode.Uri.joinPath(root, ...file.split('/')), { preview: true });
-  } catch { void vscode.window.showWarningMessage(`AL Agentura: ${file} konnte nicht geöffnet werden.`); }
+class GatesFlow implements Flow {
+  private phase: 'confirm' | 'running' | 'result' = 'confirm';
+  private report: GateReport | undefined;
+  private note: string | undefined;
+  private settle: (report: GateReport | undefined) => void = () => undefined;
+  readonly done = new Promise<GateReport | undefined>(resolve => { this.settle = resolve; });
+  constructor(private readonly context: FlowContext, private readonly extensionUri: vscode.Uri, private readonly root: vscode.Uri, private readonly logger: Logger, private config: GateConfig) {}
+
+  get running(): boolean { return this.phase === 'running'; }
+  busy(): boolean { return this.running; }
+
+  render(): Page {
+    if (this.phase === 'running') return gatesRunningPage(this.root.fsPath);
+    if (this.phase === 'result' && this.report) return gatesResultPage(this.report);
+    return gatesConfirmPage(this.root.fsPath, this.config.commands, this.note);
+  }
+
+  async onEvent(event: ClientEvent): Promise<void> {
+    if (event.type !== 'action') return;
+    if (event.id === 'close') { this.context.close(); return; }
+    if (event.id === 'again') {
+      const fresh = await readGateConfig(this.root);
+      if (fresh) this.config = fresh;
+      this.phase = 'confirm'; this.note = undefined;
+      return;
+    }
+    if (event.id.startsWith('open:')) { await this.open(Number(event.id.slice(5))); return; }
+    if (event.id !== 'run' && event.id !== 'run-evidence') return;
+    this.phase = 'running'; this.context.refresh();
+    try {
+      const report = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'AL Agentura: Quality Gates', cancellable: true },
+        (_progress, token) => runBundledGates(this.extensionUri, this.root.fsPath, ['--expect-config', this.config.hash, ...(event.id === 'run' ? [] : ['--evidence'])], token));
+      this.logger.info(`Quality Gates beendet: ${report.status}.`);
+      this.report = report; this.phase = 'result'; this.settle(report);
+    } catch (error: unknown) {
+      this.phase = 'confirm';
+      if (error instanceof vscode.CancellationError) { this.note = 'Die Ausführung wurde abgebrochen.'; return; }
+      throw error;
+    }
+  }
+
+  private async open(index: number): Promise<void> {
+    const file = this.report ? sortedGateFile(this.report, index) : undefined;
+    if (!file) return;
+    try {
+      validateRelativePath(file);
+      await vscode.window.showTextDocument(vscode.Uri.joinPath(this.root, ...file.split('/')), { preview: true });
+    } catch { void vscode.window.showWarningMessage(`AL Agentura: ${file} konnte nicht geöffnet werden.`); }
+  }
+
+  dispose(): void { if (active === this) active = undefined; this.settle(undefined); }
+}
+
+const sortedGateFile = (report: GateReport, index: number) => sortedResults(report)[index]?.file;
+
+export function registerQualityGatesCommand(extensionUri: vscode.Uri, logger: Logger, cockpit: Cockpit): vscode.Disposable {
+  return vscode.commands.registerCommand(QUALITY_GATES_COMMAND, async (): Promise<GateReport | undefined> => {
+    if (active?.running) { void vscode.window.showInformationMessage('AL Agentura: Quality Gates laufen bereits.'); return undefined; }
+    let flow: GatesFlow | undefined;
+    await runCommand(logger, async () => {
+      if (!vscode.workspace.isTrusted) {
+        void vscode.window.showWarningMessage('AL Agentura: Quality Gates führen Programme aus und sind im eingeschränkten Modus gesperrt.');
+        return;
+      }
+      const root = await resolveWorkspaceRoot();
+      if (!root) return;
+      if (root.scheme !== 'file') { void vscode.window.showWarningMessage('AL Agentura: Gates benötigen einen lokalen Ordner.'); return; }
+      const config = await readGateConfig(root);
+      if (!config) {
+        void vscode.window.showWarningMessage('AL Agentura: Keine lesbare harness/harness.config.json. Über „Projekt verbessern“ die Fähigkeit Harness ergänzen.');
+        return;
+      }
+      flow = cockpit.open(context => new GatesFlow(context, extensionUri, root, logger, config));
+      active = flow;
+    }, 'Quality Gates');
+    // Resolves with the report once a run finished, or undefined when the panel was closed first.
+    return flow?.done;
+  });
 }

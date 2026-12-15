@@ -2,6 +2,8 @@
 
 ## 2.0.0 – unveröffentlicht
 
+- Added: own side bar “AL Agentura” (Activity Bar) with status, next step and one card per task, and one workspace panel for all flows. “Complete AL Project” and “Improve Project” are steppers (project type, modules, object types, capabilities, intake, test app, preview, run, result); preview tree, results, quality gate results, context package and drift appear inside the panel.
+- Changed: no more chains of quick picks, preview tabs, static report tabs or modal pickers; quality gates are confirmed inside the panel (project commands listed) and nothing runs before the run action. See ADR 0009.
 - Fixed: previews no longer create untitled or dirty documents; a tree view shows the exact plan.
 - Added: custom architectures (`al-agentura.json`), module layouts, capabilities, multi-app and test app.
 - Added: ControlAddIn standard 1.0 with starter, bridge contract and gates.

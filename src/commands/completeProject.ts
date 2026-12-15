@@ -1,46 +1,28 @@
 import * as vscode from 'vscode';
-import { modularSpec, standardSpec } from '../core/architecture/presets';
 import { ArchitectureSpec, parseSpec, SPEC_FILE } from '../core/architecture/spec';
-import { proposeTestApp, TestAppChoices, validateTestApp } from '../core/completion';
+import { TestAppChoices } from '../core/completion';
 import { safeName } from '../core/architecture/upgrade';
 import { parseAppJson } from '../analysis/appJson';
-import { NewProjectError, parseModuleList } from '../core/newProject';
+import { NewProjectError } from '../core/newProject';
+import { buildPreviewTree } from '../core/preview/tree';
 import { TemplateValidationError } from '../core/templateValidation';
+import { ClientEvent, Page } from '../core/ui/model';
+import { blockedReasonForRun, initialSetup, newSpec, PlanView, ResultView, setupPage, setupReduce, SetupEnv, SetupState, testChoices } from '../core/ui/setup';
+import { edit } from '../core/ui/specEdit';
 import { applyExistingProject, ExistingProjectResult } from '../generation/applyExistingProject';
+import { ExistingProjectPlan } from '../generation/existingProjectPlan';
 import { prepareCompletion, wouldCreateTestApp } from '../generation/completeALProject';
 import { Logger } from '../logging/logger';
-import { loadBundledTemplates } from '../templates/bundled';
-import { editArchitecture, emptySpec } from '../ui/architectureWizard';
-import { confirmExistingProject, presentExistingProjectResult } from '../ui/existingProjectPreview';
+import { BundledTemplates, loadBundledTemplates } from '../templates/bundled';
+import { Cockpit, Flow, FlowContext } from '../ui/cockpit/panel';
+import { presentExistingProjectResult } from '../ui/existingProjectPreview';
 import { readProjectText } from '../workspace/readText';
+import { readJsonSource } from '../workspace/newProject';
 import { resolveWorkspaceRoot } from '../workspace/resolveWorkspace';
-import { clearDraft, offerDraft, saveDraft } from './draft';
-import { acquireSetupLock, SETUP_BUSY } from './lock';
+import { clearDraft, DRAFT_KEY, readDraft, saveDraft } from './draft';
 import { runCommand } from './runCommand';
 
 export const COMPLETE_PROJECT_COMMAND = 'alAgentura.completeProject';
-
-async function chooseSpec(state: vscode.Memento, name: string): Promise<ArchitectureSpec | undefined> {
-  const profile = await vscode.window.showQuickPick([
-    { label: 'Standard', id: 'standard' as const, description: 'Objektordner Tables, Pages, Codeunits, PermissionSets' },
-    { label: 'Modular', id: 'modular' as const, description: 'Fachliche Module' },
-    { label: 'Angepasste Architektur', id: 'custom' as const, description: 'Module, Fähigkeiten, Projektaufnahme, Ordner' }
-  ], { title: `AL Agentura für „${name}“: Profil`, ignoreFocusOut: true });
-  if (!profile) return undefined;
-  if (profile.id === 'standard') return standardSpec(name);
-  if (profile.id === 'modular') {
-    const text = await vscode.window.showInputBox({ title: 'Module', prompt: 'Kommagetrennt; leer ist erlaubt.', ignoreFocusOut: true,
-      validateInput: value => { try { parseModuleList(value); return undefined; } catch { return 'Gültige Modulnamen kommagetrennt angeben.'; } } });
-    return text === undefined ? undefined : modularSpec(name, parseModuleList(text));
-  }
-  // Choices stored by the removed AL: Go! hand-over (development builds of 2.0) become a draft.
-  const old = state.get<{ spec?: ArchitectureSpec }>('alAgentura.pendingALProject.v1')?.spec;
-  if (old) { await saveDraft(state, old); await state.update('alAgentura.pendingALProject.v1', undefined); }
-  const draft = await offerDraft(state, name);
-  if (!draft) return undefined;
-  // Technical values come from app.json, so the hub does not ask for them.
-  return editArchitecture(draft.spec ?? emptySpec(name), !draft.spec, { existing: true, save: value => saveDraft(state, value) });
-}
 
 /** A project completed before keeps its recorded choices; a second run only adds what is missing. */
 async function recordedSpec(root: vscode.Uri): Promise<ArchitectureSpec | undefined> {
@@ -53,71 +35,175 @@ async function recordedSpec(root: vscode.Uri): Promise<ArchitectureSpec | undefi
   return own !== undefined || spec.apps.some(app => app.path === folder) ? spec : undefined;
 }
 
-/** Publisher and ID range of the test app are never taken silently: shown, proposed and editable. */
-async function askTestApp(appJson: string): Promise<TestAppChoices | undefined | 'cancel'> {
-  const proposal = proposeTestApp(appJson);
-  if (!proposal) return undefined;
-  const range = parseAppJson(appJson).idRanges?.[0];
-  const publisher = await vscode.window.showInputBox({ title: 'Test-App: Publisher', value: proposal.publisher, ignoreFocusOut: true,
-    prompt: `Publisher der Test-App (die App nutzt „${proposal.publisher}“). Bei „Default Publisher“ vor der Veröffentlichung einen echten Publisher setzen.`,
-    validateInput: value => value.trim() ? (value.trim().length > 100 ? 'Höchstens 100 Zeichen.' : undefined) : 'Publisher eingeben.' });
-  if (publisher === undefined) return 'cancel';
-  const from = await vscode.window.showInputBox({ title: 'Test-App: Objekt-ID von', value: String(proposal.idFrom), ignoreFocusOut: true,
-    prompt: `Vorschlag hinter dem Bereich der App (${range?.from}–${range?.to}); anpassbar.`,
-    validateInput: value => validateTestApp({ publisher, idFrom: Number(value), idTo: Number(value) }, appJson) });
-  if (from === undefined) return 'cancel';
-  const to = await vscode.window.showInputBox({ title: 'Test-App: Objekt-ID bis', value: String(Math.max(proposal.idTo, Number(from))), ignoreFocusOut: true,
-    validateInput: value => validateTestApp({ publisher, idFrom: Number(from), idTo: Number(value) }, appJson) });
-  return to === undefined ? 'cancel' : { publisher: publisher.trim(), idFrom: Number(from), idTo: Number(to) };
+/** Facts read from app.json, shown so the user sees what was recognised. Nothing is invented. */
+function appFacts(appJson: string): { label: string; value: string }[] {
+  const app = parseAppJson(appJson);
+  const range = app.idRanges?.[0];
+  return [
+    { label: 'AL-App', value: app.name ?? 'unbekannt' }, { label: 'Publisher', value: app.publisher ?? 'unbekannt' },
+    { label: 'Version', value: app.version ?? 'unbekannt' }, { label: 'Runtime', value: app.runtime ?? 'unbekannt' },
+    { label: 'Objekt-ID-Bereich', value: range ? `${range.from}–${range.to}` : 'nicht angegeben' }
+  ];
 }
 
-export function registerCompleteProjectCommand(extensionUri: vscode.Uri, state: vscode.Memento, logger: Logger): vscode.Disposable {
-  return vscode.commands.registerCommand(COMPLETE_PROJECT_COMMAND, async (): Promise<ExistingProjectResult | undefined> => {
-    const release = acquireSetupLock();
-    if (!release) { void vscode.window.showInformationMessage(SETUP_BUSY); return undefined; }
-    let result: ExistingProjectResult | undefined;
+interface SetupDeps {
+  readonly root: vscode.Uri; readonly appJson: string; readonly bundle: BundledTemplates; readonly store: vscode.Memento; readonly logger: Logger;
+  readonly recorded: ArchitectureSpec | undefined;
+}
+
+/**
+ * "Projekt ergänzen" as a stepper. The decisions live in a pure reducer (core/ui/setup); this class only
+ * adds what needs the machine: the project on disk, the plan, and the confirmed write.
+ */
+class SetupFlow implements Flow {
+  private state: SetupState;
+  private env: SetupEnv;
+  private plan: ExistingProjectPlan | undefined;
+  private working: string | undefined;
+  private applying = false;
+  private closed = false;
+  private settle: (result: ExistingProjectResult | undefined) => void = () => undefined;
+  readonly done = new Promise<ExistingProjectResult | undefined>(resolve => { this.settle = resolve; });
+  private outcome: ExistingProjectResult | undefined;
+
+  constructor(private readonly context: FlowContext, private readonly deps: SetupDeps, state: SetupState, env: SetupEnv) { this.state = state; this.env = env; }
+
+  busy(): boolean { return this.applying; }
+
+  render(): Page {
+    const page = setupPage(this.state, this.env);
+    return this.working ? { ...page, busy: this.working } : page;
+  }
+
+  /** Computes the preview for the current choices; any failure of the plan itself is shown as a blocked preview. */
+  async computePlan(): Promise<void> {
+    this.working = 'Vorschau wird berechnet …';
+    this.context.refresh();
     try {
-      await runCommand(logger, async () => {
-        const root = await resolveWorkspaceRoot();
-        if (!root) return;
-        const appJson = await readProjectText(root, 'app.json', 1024 * 1024);
-        if (appJson === undefined) {
-          void vscode.window.showWarningMessage('AL Agentura: Keine app.json gefunden. Zuerst das AL-Projekt anlegen (z. B. „AL: Go!“), seinen Ordner öffnen und den Befehl erneut ausführen.');
-          return;
-        }
-        try {
-          const recorded = await recordedSpec(root);
-          const spec = recorded ?? await chooseSpec(state, safeName(parseAppJson(appJson).name ?? root.path.split('/').filter(Boolean).at(-1) ?? 'Projekt'));
-          if (!spec) return;
-          const bundle = await loadBundledTemplates(extensionUri);
-          let test: TestAppChoices | undefined;
-          if (!recorded && await wouldCreateTestApp(root, spec)) {
-            const asked = await askTestApp(appJson);
-            if (asked === 'cancel') return;
-            test = asked;
-          }
-          const refresh = () => prepareCompletion(root, spec, bundle, false, test);
-          const plan = await refresh();
-          const approved = await confirmExistingProject(plan);
-          result = await applyExistingProject(plan, approved, refresh);
-          logger.info(`AL-Projekt ergänzen: ${result.status}.`);
-          if (result.status !== 'applied') { await presentExistingProjectResult(result); return; }
-          await clearDraft(state);
-          const next = 'Weiter: Symbole laden, „AL Agent: Check Readiness“, dann docs/AGENT_START.md.';
-          const workspaceFile = plan.operations.find(item => item.kind === 'file' && !item.relativePath.includes('/') && item.relativePath.endsWith('.code-workspace'));
-          // The app lives in a subfolder of the project root: this window only shows the app, the project files are one level up.
-          if (plan.rootUri !== root.toString() && workspaceFile && result.createdPaths.includes(workspaceFile.relativePath)) {
-            const open = 'Arbeitsbereich öffnen';
-            const answer = await vscode.window.showInformationMessage(
-              `AL Agentura: ${result.createdPaths.length} Einträge angelegt. Dieses Fenster zeigt nur den App-Ordner. App, Test-App und Projektdateien (docs, harness, AGENTS.md) sind im Arbeitsbereich „${workspaceFile.relativePath}“ zusammen sichtbar. ${next}`, open);
-            if (answer === open) await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.joinPath(vscode.Uri.parse(plan.rootUri), workspaceFile.relativePath), false);
-          } else void vscode.window.showInformationMessage(`AL Agentura: ${result.createdPaths.length} Einträge angelegt. ${next}`);
-        } catch (error: unknown) {
-          if (!(error instanceof NewProjectError || error instanceof TemplateValidationError)) throw error;
-          void vscode.window.showErrorMessage(`AL Agentura: Keine Dateien angelegt. ${error.message}`);
-        }
-      }, 'AL-Projekt ergänzen');
-      return result;
-    } finally { release(); }
+      const test: TestAppChoices | undefined = this.env.needsTestApp ? testChoices(this.state) : undefined;
+      const spec = this.deps.recorded ?? this.state.spec;
+      const plan = await prepareCompletion(this.deps.root, spec, this.deps.bundle, false, test);
+      this.plan = plan;
+      const tree = buildPreviewTree(plan);
+      const blocked = tree.counts.conflict ? 'Konflikte im Plan: keine Änderungen möglich. Betroffene Pfade zuerst prüfen.' : undefined;
+      const view: PlanView = { tree, openIssues: plan.openIssues, ...(blocked ? { blocked } : !tree.counts.create ? { info: 'Keine fehlenden Einträge: nichts anzulegen.' } : {}) };
+      this.env = { ...this.env, plan: view };
+    } catch (error: unknown) {
+      if (!(error instanceof NewProjectError || error instanceof TemplateValidationError)) throw error;
+      this.plan = undefined;
+      this.env = { ...this.env, plan: { tree: buildPreviewTree({ operations: [] }), openIssues: [], blocked: error.message } };
+    } finally { this.working = undefined; this.context.refresh(); }
+  }
+
+  async onEvent(event: ClientEvent): Promise<void> {
+    const before = this.state;
+    const outcome = setupReduce(this.state, this.env, event);
+    this.state = outcome.state;
+    if (this.state.spec !== before.spec && !this.deps.recorded) {
+      const needs = await wouldCreateTestApp(this.deps.root, this.state.spec);
+      if (needs !== this.env.needsTestApp) this.env = { ...this.env, needsTestApp: needs };
+    }
+    // Changed choices make an earlier preview obsolete.
+    if (this.state.spec !== before.spec || this.state.test !== before.test) { this.plan = undefined; if (this.env.plan) this.env = { ...this.env, plan: undefined }; }
+    switch (outcome.effect) {
+      case 'save-draft': if (this.state.mode === 'custom') await saveDraft(this.deps.store, this.state.spec); break;
+      case 'enter-preview': if (!this.env.plan) await this.computePlan(); break;
+      case 'close': this.context.close(); break;
+      case 'restart': await this.restart(); break;
+      case 'import-description': await this.importDescription(); break;
+      case 'open-workspace': await this.openWorkspace(); break;
+      case 'readiness': await vscode.commands.executeCommand('alAgentura.checkReadiness'); break;
+      case 'apply': await this.apply(); break;
+    }
+  }
+
+  private async restart(): Promise<void> {
+    await clearDraft(this.deps.store);
+    this.plan = undefined;
+    this.state = initialSetup(newSpec(this.state.spec.name), this.deps.appJson, false, false);
+    this.env = { ...this.env, plan: undefined, result: undefined };
+  }
+
+  private async importDescription(): Promise<void> {
+    const source = (await vscode.window.showOpenDialog({ canSelectFiles: true, canSelectFolders: false, canSelectMany: false,
+      title: 'Projektbeschreibung wählen', filters: { Text: ['md', 'txt'] }, openLabel: 'Übernehmen' }))?.[0];
+    if (!source) return;
+    try {
+      const changed = edit(this.state.spec, { description: (await readJsonSource(source, 32 * 1024)).slice(0, 8000) });
+      this.state = { ...this.state, spec: changed.spec, ...(changed.error ? { error: changed.error } : {}) };
+      await saveDraft(this.deps.store, this.state.spec);
+    } catch (error: unknown) {
+      if (!(error instanceof NewProjectError || error instanceof TypeError)) throw error;
+      this.state = { ...this.state, error: 'Beschreibung muss eine kleine UTF-8-Textdatei sein.' };
+    }
+  }
+
+  private async apply(): Promise<void> {
+    const plan = this.plan;
+    if (!plan || blockedReasonForRun(this.env)) return;
+    this.applying = true;
+    this.working = 'Fehlende Dateien werden angelegt …';
+    this.context.refresh();
+    let result: ExistingProjectResult;
+    try {
+      const test = this.env.needsTestApp ? testChoices(this.state) : undefined;
+      const spec = this.deps.recorded ?? this.state.spec;
+      // The plan that was shown is the one that is confirmed; a changed project makes this run stale instead of writing.
+      result = await applyExistingProject(plan, true, () => prepareCompletion(this.deps.root, spec, this.deps.bundle, false, test));
+    } finally { this.applying = false; this.working = undefined; }
+    this.deps.logger.info(`AL-Projekt ergänzen: ${result.status}.`);
+    if (result.status === 'applied') await clearDraft(this.deps.store);
+    const workspace = plan.operations.find(item => item.kind === 'file' && !item.relativePath.includes('/') && item.relativePath.endsWith('.code-workspace'));
+    // The app lives in a subfolder of the project root: this window shows only the app, the workspace file shows everything.
+    const needsWorkspace = result.status === 'applied' && plan.rootUri !== this.deps.root.toString() && workspace && result.createdPaths.includes(workspace.relativePath);
+    const view: ResultView = { status: result.status, created: result.createdPaths.length, skipped: result.skippedPaths.length, openIssues: result.openIssues,
+      ...(result.message ? { message: result.message } : {}), ...(result.failedPath ? { failedPath: result.failedPath } : {}), ...(needsWorkspace && workspace ? { workspaceFile: workspace.relativePath } : {}) };
+    this.workspaceUri = needsWorkspace && workspace ? vscode.Uri.joinPath(vscode.Uri.parse(plan.rootUri), workspace.relativePath) : undefined;
+    this.env = { ...this.env, result: view };
+    this.state = { ...this.state, step: 'done' };
+    this.outcome = result;
+    this.settle(result);
+    // The panel was closed while writing: the outcome must not get lost.
+    if (this.closed) await presentExistingProjectResult(result);
+  }
+
+  private workspaceUri: vscode.Uri | undefined;
+  private async openWorkspace(): Promise<void> {
+    if (this.workspaceUri) await vscode.commands.executeCommand('vscode.openFolder', this.workspaceUri, false);
+  }
+
+  dispose(): void { this.closed = true; this.settle(this.outcome); }
+}
+
+export function registerCompleteProjectCommand(extensionUri: vscode.Uri, state: vscode.Memento, logger: Logger, cockpit: Cockpit): vscode.Disposable {
+  return vscode.commands.registerCommand(COMPLETE_PROJECT_COMMAND, async (): Promise<ExistingProjectResult | undefined> => {
+    let flow: SetupFlow | undefined;
+    await runCommand(logger, async () => {
+      const root = await resolveWorkspaceRoot();
+      if (!root) return;
+      const appJson = await readProjectText(root, 'app.json', 1024 * 1024);
+      if (appJson === undefined) {
+        void vscode.window.showWarningMessage('AL Agentura: Keine app.json gefunden. Zuerst das AL-Projekt anlegen (z. B. „AL: Go!“), seinen Ordner öffnen und „Projekt ergänzen“ erneut starten.');
+        return;
+      }
+      try {
+        const recorded = await recordedSpec(root);
+        const name = safeName(parseAppJson(appJson).name ?? root.path.split('/').filter(Boolean).at(-1) ?? 'Projekt');
+        const draft = recorded ? undefined : readDraft(state.get(DRAFT_KEY), name, Date.now());
+        const spec = recorded ?? draft ?? newSpec(name);
+        const bundle = await loadBundledTemplates(extensionUri);
+        const needsTestApp = !recorded && await wouldCreateTestApp(root, spec);
+        const env: SetupEnv = { folder: root.fsPath, appJson, facts: appFacts(appJson), recorded: recorded !== undefined, needsTestApp };
+        const initial = initialSetup(spec, appJson, draft !== undefined, recorded !== undefined);
+        flow = cockpit.open(context => new SetupFlow(context, { root, appJson, bundle, store: state, logger, recorded }, initial, env));
+        // An already completed project starts at the preview, which has to be computed first.
+        if (flow && recorded) await flow.computePlan();
+      } catch (error: unknown) {
+        if (!(error instanceof NewProjectError || error instanceof TemplateValidationError)) throw error;
+        void vscode.window.showErrorMessage(`AL Agentura: Keine Dateien angelegt. ${error.message}`);
+      }
+    }, 'AL-Projekt ergänzen');
+    // Resolves with the result once the files were written (or refused), or undefined when the panel was closed first.
+    return flow?.done;
   });
 }

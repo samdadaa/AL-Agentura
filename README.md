@@ -25,6 +25,7 @@ Die Extension enthält keine KI, braucht keinen Account, sendet keine Daten und 
 
 ## Funktionen
 
+- **Eigene Seitenleiste** – das Symbol „AL Agentura“ in der Activity Bar zeigt Status, nächsten Schritt und eine Karte je Aufgabe. Abläufe öffnen in einem Arbeitsbereichs-Panel (Stepper, Baumvorschau, Ergebnisse) statt in Dialogketten; geschrieben wird erst im letzten Schritt.
 - **Complete AL Project** – ergänzt ein AL-Projekt, das Sie selbst angelegt haben (z. B. mit Microsoft **AL: Go!**), um Ordnerstruktur, Regeln, Agenten-Kontext und Prüfungen. `app.json` und `launch.json` der App bleiben unverändert.
 - **Architektur-Profile** – *Standard*, *Modular* oder **angepasste Architektur** (Module mit eigenem Layout, Fähigkeiten, freie Ordner, optional Test-App und ControlAddIn-Starter).
 - **AL-Entwicklungsregeln** – versionierte, offline nutzbare Regelbibliothek mit Quellen in jedem Projekt; die Ebene jeder Regel ist gekennzeichnet (Plattform, Empfehlung, Konvention).
@@ -72,9 +73,9 @@ Voraussetzungen: VS Code Desktop ab **1.90**, die Erweiterung *AL Language* von 
 - **Ohne Test-App:** ein normaler Pfad genügt.
 
 ### 2. Projekt ergänzen
-Im geöffneten App-Ordner **AL Agent: Complete AL Project** ausführen.
+Im geöffneten App-Ordner in der Seitenleiste **AL Agentura** die Karte **AL-Projekt ergänzen** wählen (oder **AL Agent: Complete AL Project** ausführen). Das Panel führt Schritt für Schritt; die Leiste oben zeigt Fortschritt und Gewähltes, „Zurück“ ist jederzeit möglich.
 
-1. **Profil wählen:** *Standard* (Ordner Tables, Pages, Codeunits, PermissionSets), *Modular* (fachliche Module) oder *Angepasste Architektur* (Module, Fähigkeiten, Projektaufnahme, Ordner). Die Projektaufnahme ist optional; leere Punkte erscheinen als „offen“ in der Dokumentation.
+1. **Projektart wählen:** *Standard* (Ordner Tables, Pages, Codeunits, PermissionSets), *Modular* (fachliche Module) oder *Angepasste Architektur* (Module, Fähigkeiten, Projektaufnahme, Ordner). Die Projektaufnahme ist optional; leere Punkte erscheinen als „offen“ in der Dokumentation.
 2. **Test-App (nur wenn gewählt):** Publisher bestätigen oder ändern und den vorgeschlagenen Objekt-ID-Bereich prüfen. Der Bereich beginnt hinter dem der App und ist anpassbar; Werte aus der `app.json` der App werden nie überschrieben.
 3. **Vorschau prüfen** und **Fehlende Dateien anlegen** bestätigen. Vorhandene Dateien bleiben unberührt; was Microsoft während der Vorschau anlegt (Symbole, Snapshots), stört nicht.
 4. **Arbeitsbereich öffnen:** Liegt die Struktur über dem geöffneten Ordner (Test-App, `docs`, `harness`, `AGENTS.md`), zeigt die Meldung die Schaltfläche **Arbeitsbereich öffnen**. Ab jetzt im Arbeitsbereich arbeiten: App, Test-App und Projektdateien sind dort gemeinsam sichtbar.
@@ -92,7 +93,7 @@ Im geöffneten App-Ordner **AL Agent: Complete AL Project** ausführen.
 
 | Befehl | Zweck |
 | --- | --- |
-| **AL Agent: Start** | Zentraler Einstieg mit allen Befehlen |
+| **AL Agent: Start** | Öffnet die Seitenleiste „AL Agentura“ mit allen Aufgaben |
 | **AL Agent: Complete AL Project** | Angelegtes AL-Projekt um Struktur, Regeln und Prüfungen ergänzen |
 | **AL Agent: Check Readiness** | Was fehlt bis zur Entwicklung? |
 | **AL Agent: Improve Project** | Fähigkeiten, Module oder Agent-Adapter nachrüsten |

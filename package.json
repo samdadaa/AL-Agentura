@@ -13,6 +13,7 @@
     "Other"
   ],
   "activationEvents": [
+    "onView:alAgentura.home",
     "onCommand:alAgentura.start",
     "onCommand:alAgentura.improveProject",
     "onCommand:alAgentura.createContextPackage",
@@ -54,6 +55,25 @@
         "title": "AL Agent: Check Readiness"
       }
     ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "alAgentura",
+          "title": "AL Agentura",
+          "icon": "resources/icons/agentura.svg"
+        }
+      ]
+    },
+    "views": {
+      "alAgentura": [
+        {
+          "type": "webview",
+          "id": "alAgentura.home",
+          "name": "Übersicht",
+          "contextualTitle": "AL Agentura"
+        }
+      ]
+    },
     "configuration": {
       "title": "AL Agentura",
       "properties": {

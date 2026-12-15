@@ -48,12 +48,13 @@ Die unabhängige Neuanlage (früher `AL Agent: Create Standalone Scaffold`, seit
 
 
 ## V2 (TODO2, zur Prüfung)
-`ProjectIntent` (Wizard/Import) → `ArchitectureSpec` (`core/architecture/spec`) → `composeArchitecture` → Plan (`draft` bzw. `upgrade`) → Baumvorschau (`core/preview`, `ui/planPreview`) → bestätigte Writer (`generation/`).
+`ProjectIntent` (Wizard/Import) → `ArchitectureSpec` (`core/architecture/spec`) → `composeArchitecture` → Plan (`draft` bzw. `upgrade`) → Baumvorschau im Cockpit (`core/preview/tree`, `core/ui`) → bestätigte Writer (`generation/`).
 
 | Modul | Verantwortung |
 |---|---|
 | `core/architecture` | Spec-Validierung, Empfehlungen, Planung, Dokumente, additives Upgrade |
-| `core/preview` | Baum-ViewModel, Vorschau- und Berichts-HTML |
+| `core/preview` | Baum-ViewModel der Vorschau |
+| `core/ui`, `ui/cockpit`, `resources/webview` | Seitenmodell, Protokoll, Reducer der Abläufe, Sidebar und Arbeitsbereichs-Panel (Cockpit), statischer Client |
 | `core/intelligence`, `analysis/indexProject` | AL-Kopfparser und lesender Projektindex |
 | `core/context` | Tickets, Kontextpaket, Drift, Agent-Übergabe |
 | `core/quality` | Gate-Matrix und Ergebnisvertrag |
@@ -65,4 +66,4 @@ Die unabhängige Neuanlage (früher `AL Agent: Create Standalone Scaffold`, seit
 | `core/context/measure` | Größenmessung und gekennzeichnete Tokenschätzung des Kontextpakets |
 | `resources/templates/v2` | ControlAddIn-Standard und -Starter, Gate-Runner, CI-Beispiel |
 
-Entscheidungen: [ADR 0007](adr/0007-v2-scope.md), [ADR 0008](adr/0008-v2-remediation.md). Die Aussage „Restricted Mode/keine Ausführung“ gilt weiter; die einzige Ausnahme steht dort.
+Entscheidungen: [ADR 0007](adr/0007-v2-scope.md), [ADR 0008](adr/0008-v2-remediation.md), [ADR 0009](adr/0009-cockpit-ui.md) (Oberfläche). Die Aussage „Restricted Mode/keine Ausführung“ gilt weiter; die einzige Ausnahme steht dort.

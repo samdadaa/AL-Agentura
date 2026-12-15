@@ -6,7 +6,6 @@ const vscode = require('vscode');
 const { loadBundledTemplates } = require('../../out/templates/bundled');
 const { prepareExistingProject } = require('../../out/generation/existingProjectPlan');
 const { applyExistingProject } = require('../../out/generation/applyExistingProject');
-const driver = require('./preview-driver.cjs');
 
 exports.run = async function(extension) {
   const io = vscode.workspace.fs;

@@ -21,9 +21,11 @@ function harness() {
     },
     workspace: { registerTextDocumentContentProvider: () => ({ dispose() {} }),
       createFileSystemWatcher: () => ({ onDidCreate: () => ({ dispose() {} }), onDidChange: () => ({ dispose() {} }), onDidDelete: () => ({ dispose() {} }), dispose() {} }),
-      getConfiguration: () => ({ get: () => undefined }), onDidGrantWorkspaceTrust: () => ({ dispose() {} }) },
+      getConfiguration: () => ({ get: () => undefined }), onDidGrantWorkspaceTrust: () => ({ dispose() {} }), onDidChangeWorkspaceFolders: () => ({ dispose() {} }) },
+    extensions: { onDidChange: () => ({ dispose() {} }), getExtension: () => undefined },
     StatusBarAlignment: { Left: 1 },
     window: {
+      registerWebviewViewProvider: () => ({ dispose() {} }),
       createStatusBarItem: () => ({ show() {}, hide() {}, dispose() {} }),
       createOutputChannel(name) {
         assert.equal(name, 'AL Agentura');
@@ -64,8 +66,8 @@ test('Activation registers the contributed command and releases all resources', 
   const h = harness();
   const manifest = require('../package.json');
   assert.deepEqual([...h.commands.keys()].sort(), manifest.contributes.commands.map(c => c.command).sort());
-  // logger + one disposable per command + suggestion provider + pending-project watcher
-  assert.equal(h.context.subscriptions.length, manifest.contributes.commands.length + 3);
+  // logger + cockpit + home view + its provider registration + one disposable per command + suggestion provider + watchers
+  assert.equal(h.context.subscriptions.length, manifest.contributes.commands.length + 6);
   h.context.subscriptions.forEach(d => d.dispose());
   assert.equal(h.commands.size, 0);
   assert.equal(h.disposed(), 1);
