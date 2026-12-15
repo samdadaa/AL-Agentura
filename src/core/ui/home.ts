@@ -55,7 +55,7 @@ export function homePage(status: HomeStatus): Page {
       !status.trusted ? { disabled: true, reason: 'Führt Programme aus und ist im eingeschränkten Modus gesperrt.' } : needsProject ? { disabled: true, reason: 'Benötigt ein AL-Projekt.' } : {})
   ];
   return {
-    id: 'home', title: 'AL Agentura', subtitle: 'Struktur, Regeln und Prüfungen für Business-Central-AL-Projekte', icon: 'shield',
+    id: 'home', title: 'AL Agentura', subtitle: 'Struktur, Regeln und Prüfungen für Business-Central-AL-Projekte', icon: 'logo',
     blocks: [
       { kind: 'chips', chips },
       { kind: 'callout', tone: 'info', title: NEXT[step].title, text: NEXT[step].text },

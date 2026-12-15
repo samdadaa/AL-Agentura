@@ -32,7 +32,11 @@
       },
       {
         "command": "alAgentura.start",
-        "title": "AL Agent: Start"
+        "title": "AL Agent: Start",
+        "icon": {
+          "light": "resources/icons/agentura-color.svg",
+          "dark": "resources/icons/agentura-color.svg"
+        }
       },
       {
         "command": "alAgentura.improveProject",
@@ -91,6 +95,14 @@
           "description": "Veraltete erzeugte Agent-Dokumentation im Hintergrund erkennen und in der Statusleiste anzeigen. Es wird nichts geändert."
         }
       }
+    },
+    "menus": {
+      "editor/title": [
+        {
+          "command": "alAgentura.start",
+          "group": "navigation@100"
+        }
+      ]
     }
   },
   "scripts": {

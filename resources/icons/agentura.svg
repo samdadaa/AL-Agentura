@@ -1,5 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="AL Agentura">
-  <path d="M12 2.8l8 3.3v6.2c0 4.4-3.1 7.6-8 9.4-4.9-1.8-8-5-8-9.4V6.1z"/>
-  <path d="M8.6 15.2L12 8l3.4 7.2"/>
-  <path d="M9.9 12.8h4.2"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="160 120 1000 1000" role="img" aria-label="AL Agentura">
+  <path fill="currentColor" d="M190 912 L468 388 C500 340 560 322 612 338 C660 352 690 380 712 420 L895 775 C905 792 915 800 930 800 L1118 800 C1130 800 1135 810 1128 820 L1090 893 C1078 910 1062 916 1040 916 L882 916 C850 916 828 900 812 870 L612 460 C600 442 588 436 575 436 C560 436 548 446 538 466 L312 903 C305 914 296 920 284 920 L200 920 C188 920 184 918 190 912 Z"/>
+  <g fill="currentColor" stroke="currentColor" stroke-width="18" stroke-linecap="round">
+    <path fill="none" d="M575 598V700 M520 790L460 835 M630 790L690 835"/>
+    <circle stroke="none" cx="575" cy="757" r="67"/><circle stroke="none" cx="575" cy="558" r="40"/>
+    <circle stroke="none" cx="432" cy="853" r="38"/><circle stroke="none" cx="718" cy="853" r="38"/>
+  </g>
 </svg>

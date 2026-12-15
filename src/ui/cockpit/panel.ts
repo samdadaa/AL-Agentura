@@ -76,6 +76,7 @@ export class Cockpit implements vscode.Disposable {
     this.session = token();
     const panel = vscode.window.createWebviewPanel(COCKPIT_VIEW_TYPE, 'AL Agentura', { viewColumn: vscode.ViewColumn.Active, preserveFocus: false },
       { ...webviewOptions(this.extensionUri), retainContextWhenHidden: true });
+    panel.iconPath = vscode.Uri.joinPath(this.extensionUri, 'resources', 'icons', 'agentura-color.svg');
     this.panel = panel;
     loadShell(panel.webview, this.extensionUri, this.session, 'AL Agentura');
     this.listeners.push(panel.webview.onDidReceiveMessage((raw: unknown) => this.receive(raw)));

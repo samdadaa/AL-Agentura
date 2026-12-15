@@ -31,7 +31,20 @@
     });
     return node;
   }
+  var LOGO_RIBBON = 'M190 912 L468 388 C500 340 560 322 612 338 C660 352 690 380 712 420 L895 775 C905 792 915 800 930 800 L1118 800 C1130 800 1135 810 1128 820 L1090 893 C1078 910 1062 916 1040 916 L882 916 C850 916 828 900 812 870 L612 460 C600 442 588 436 575 436 C560 436 548 446 538 466 L312 903 C305 914 296 920 284 920 L200 920 C188 920 184 918 190 912 Z';
+  /** The product logo keeps its own colours; every other icon follows the theme text colour. */
+  function logo() {
+    var ns = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '160 120 1000 1000'); svg.setAttribute('class', 'icon logo'); svg.setAttribute('aria-hidden', 'true');
+    function add(tag, attrs) { var n = document.createElementNS(ns, tag); for (var k in attrs) n.setAttribute(k, attrs[k]); svg.appendChild(n); }
+    add('path', { d: LOGO_RIBBON, fill: '#08bfae', stroke: 'none' });
+    add('path', { d: 'M575 598V700 M520 790L460 835 M630 790L690 835', fill: 'none', stroke: '#b5ec1a', 'stroke-width': '18' });
+    [[575, 757, 67], [575, 558, 40], [432, 853, 38], [718, 853, 38]].forEach(function (c) { add('circle', { cx: c[0], cy: c[1], r: c[2], fill: '#b5ec1a', stroke: 'none' }); });
+    return svg;
+  }
   function icon(name) {
+    if (name === 'logo') return logo();
     var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('viewBox', '0 0 16 16'); svg.setAttribute('class', 'icon'); svg.setAttribute('aria-hidden', 'true');
     var path = document.createElementNS('http://www.w3.org/2000/svg', 'path');

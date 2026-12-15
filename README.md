@@ -1,95 +1,112 @@
 <div align="center">
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/samdadaa/al-agentura/raw/HEAD/assets/Logo.png">
-  <source media="(prefers-color-scheme: light)" srcset="https://github.com/samdadaa/al-agentura/raw/HEAD/assets/Logo.png">
-  <img src="https://github.com/samdadaa/al-agentura/raw/HEAD/assets/Logo.png" alt="AL Agentura Logo" width="160">
-</picture>
+<img src="https://github.com/samdadaa/al-agentura/raw/HEAD/assets/Logo.png" alt="AL Agentura Logo" width="160">
 
 # AL Agentura
 
-**AL-Projektstruktur und Agenten-Dokumentation für Microsoft Dynamics 365 Business Central – lokal, offline, ohne KI-Abhängigkeit.**
+![Version](https://img.shields.io/badge/version-2.0.0-0A9E91?style=flat-square)
+![VS Code](https://img.shields.io/badge/VS%20Code-%E2%89%A5%201.90-007ACC?style=flat-square)
+![Business Central](https://img.shields.io/badge/Dynamics%20365-Business%20Central-1D2470?style=flat-square)
+![Offline](https://img.shields.io/badge/Betrieb-lokal%20%C2%B7%20offline-4B46F5?style=flat-square)
+![Ohne KI](https://img.shields.io/badge/Extension-ohne%20KI%20%C2%B7%20keine%20Telemetrie-0B6E8A?style=flat-square)
+![Lizenz](https://img.shields.io/badge/Lizenz-MIT-2EA043?style=flat-square)
 
-![Version](https://img.shields.io/badge/version-2.0.0-blue)
-![VS Code](https://img.shields.io/badge/VS%20Code-%E2%89%A5%201.90-007ACC)
-![Node](https://img.shields.io/badge/Node-%E2%89%A5%2022-339933)
-![Lizenz](https://img.shields.io/badge/Lizenz-MIT-green)
+**Ein AL-Projekt so vorbereiten, dass Sie und Ihr Coding-Agent sofort arbeiten können: Struktur, Regeln, ticketbezogener Kontext und reproduzierbare Prüfungen, für Microsoft Dynamics 365 Business Central**
+
+**Version 2.0.0** · Deutsch · VS Code ab 1.90 · Windows, macOS, Linux (Windows und Linux nicht automatisiert geprüft)
 
 </div>
 
-## Nutzen
+## Inhalt
 
-AL Agentura bereitet neue oder bestehende AL-Projekte so vor, dass ein externer Coding-Agent direkt arbeiten kann: passende Ordnerstruktur, knappe Regeln, ticketbezogener Kontext, reproduzierbare Prüfungen.
+1. [Produktübersicht](#1-produktübersicht)
+2. [Warum AL Agentura?](#2-warum-al-agentura)
+3. [So sieht die Bedienung aus](#3-so-sieht-die-bedienung-aus)
+4. [Schnellstart](#4-schnellstart)
+5. [Funktionsumfang](#5-funktionsumfang)
+6. [Was im Projekt entsteht](#6-was-im-projekt-entsteht)
+7. [Mit einem Coding-Agenten arbeiten](#7-mit-einem-coding-agenten-arbeiten)
+8. [Beispiele und Einstellungen](#8-beispiele-und-einstellungen)
+9. [Quality Gates](#9-quality-gates)
+10. [Sicherheit und Grenzen](#10-sicherheit-und-grenzen)
+11. [Fehlerbehebung](#11-fehlerbehebung)
+12. [Dokumentation](#12-dokumentation)
+13. [Entwicklung und Tests](#13-entwicklung-und-tests)
 
-Die Extension enthält keine KI, braucht keinen Account, sendet keine Daten und funktioniert offline.
+---
 
-## Funktionen
+## 1. Produktübersicht
 
-- **Eigene Seitenleiste** – das Symbol „AL Agentura“ in der Activity Bar zeigt Status, nächsten Schritt und eine Karte je Aufgabe. Abläufe öffnen in einem Arbeitsbereichs-Panel (Stepper, Baumvorschau, Ergebnisse) statt in Dialogketten; geschrieben wird erst im letzten Schritt.
-- **Complete AL Project** – ergänzt ein AL-Projekt, das Sie selbst angelegt haben (z. B. mit Microsoft **AL: Go!**), um Ordnerstruktur, Regeln, Agenten-Kontext und Prüfungen. `app.json` und `launch.json` der App bleiben unverändert.
-- **Architektur-Profile** – *Standard*, *Modular* oder **angepasste Architektur** (Module mit eigenem Layout, Fähigkeiten, freie Ordner, optional Test-App und ControlAddIn-Starter).
-- **AL-Entwicklungsregeln** – versionierte, offline nutzbare Regelbibliothek mit Quellen in jedem Projekt; die Ebene jeder Regel ist gekennzeichnet (Plattform, Empfehlung, Konvention).
-- **Readiness** – zeigt, was bis zum ersten Build fehlt, und bietet den nächsten Schritt an.
-- **Dateifreie Vorschau** – Baumansicht des echten Plans; es entsteht weder ein ungespeichertes Dokument noch eine Datei.
-- **Kontextpakete** – für ein oder mehrere gewählte Tickets (auch alle auf einmal) nur Pflichtregeln, betroffene Module und gezielte Quellpfade; Budget und Auslassungen sichtbar.
-- **Harness und Quality Gates** – abhängigkeitsfreier Runner; ein fehlendes Werkzeug ist `blocked`, nie `pass`; nicht ausgeführte Pflichtprüfungen werden als solche genannt.
-- **Improve Project** – prüft ein Projekt gegen die gewünschte Architektur und rüstet fehlende Fähigkeiten nach, ohne etwas zu verschieben oder zu überschreiben.
-- **Context Drift** – erkennt veraltete erzeugte Dokumentation und aktualisiert sie nach Bestätigung.
+Ein Coding-Agent arbeitet nur so gut, wie sein Projekt vorbereitet ist: Er braucht klare Ordner, knappe verbindliche Regeln, den passenden Ausschnitt des Projekts und eine Prüfung, die sagt, ob seine Arbeit stimmt. Das von Hand aufzubauen kostet bei jedem AL-Projekt Zeit.
 
-## Screenshots
+**AL Agentura ergänzt ein AL-Projekt, das Sie selbst angelegt haben (zum Beispiel mit Microsoft *AL: Go!*), um genau diese Grundlagen.** Sie klicken sich in einer eigenen Seitenleiste durch wenige Schritte, sehen vorher als Baum, was entstehen würde, und bestätigen erst am Ende. Vorhandene Dateien bleiben unverändert. Danach schreiben Sie ein Ticket in `TODO.md` und übergeben es Ihrem Agenten.
 
-Aufnahmen aus dem Extension Development Host mit einem frisch angelegten Projekt.
+```
+AL-Projekt anlegen → Projekt ergänzen → Bereitschaft prüfen → Ticket schreiben → Kontextpaket an den Agenten → Quality Gates
+```
 
-**Befehle in der Command Palette**
+Die Extension enthält **keine KI**, braucht **keinen Account**, sendet **keine Daten** und funktioniert **offline**. Sie ist kein AL-Compiler und kein Agenten-Orchestrator; Ihren Agenten (Claude Code, Copilot, Codex und andere) behalten Sie.
 
-![Befehle in der Command Palette](https://github.com/samdadaa/al-agentura/raw/HEAD/assets/screenshots/command-palette.png)
+---
 
-**Start-Menü** (zentraler Einstieg)
+## 2. Warum AL Agentura?
 
-![Start-Menü](https://github.com/samdadaa/al-agentura/raw/HEAD/assets/screenshots/start-menu.png)
+- **Ein Einstieg, klare Schritte.** Seitenleiste mit Status und nächstem Schritt statt Befehlsliste und Dialogketten.
+- **Erst sehen, dann schreiben.** Die Vorschau zeigt den echten Plan als Baum. Geschrieben wird nur nach Ihrer Bestätigung, und nur, was fehlt.
+- **Nichts wird überschrieben.** Vorhandene Dateien bleiben byteidentisch; Abweichendes können Sie vergleichen.
+- **Passende Architektur.** *Standard*, *Modular* oder eine **angepasste Architektur** mit eigenen Modulen, Ordnern und Fähigkeiten.
+- **Weniger Kontext, bessere Ergebnisse.** Kontextpakete enthalten nur Pflichtregeln, betroffene Module und gezielte Quellpfade für die gewählten Tickets.
+- **Ehrliche Prüfungen.** Ein fehlendes Werkzeug ist `blocked`, nie `pass`; nicht ausgeführte Pflichtprüfungen werden als solche genannt.
+- **Ruhig im Betrieb.** Keine Telemetrie, keine Netzwerkzugriffe, keine Laufzeit-Abhängigkeiten.
 
-**Complete AL Project: Übersicht der Architektur** und **Fähigkeiten** (optional)
+---
 
-![Architektur-Übersicht](https://github.com/samdadaa/al-agentura/raw/HEAD/assets/screenshots/architecture-overview.png)
+## 3. So sieht die Bedienung aus
 
-![Fähigkeiten wählen](https://github.com/samdadaa/al-agentura/raw/HEAD/assets/screenshots/architecture-capabilities.png)
+Aufnahmen aus dem Extension Development Host: Seitenleiste „AL Agentura“, Projekt ergänzen Schritt für Schritt, Vorschau, Ergebnis, Bereitschaft und Kontextpaket. Die Bilder wechseln automatisch.
 
-**Objekttyp-Ordner je Modul**
+![Bedienung von AL Agentura in VS Code: Seitenleiste, Schritte, Vorschau, Ergebnis, Kontextpaket](https://github.com/samdadaa/al-agentura/raw/HEAD/assets/screenshots/anleitung.png)
 
-![Objekttypen wählen](https://github.com/samdadaa/al-agentura/raw/HEAD/assets/screenshots/object-types.png)
+---
 
-**Ergebnis im Arbeitsbereich:** App, Test-App und Projektdateien nebeneinander
+## 4. Schnellstart
 
-![Arbeitsbereich mit App, Test-App und Projektdateien](https://github.com/samdadaa/al-agentura/raw/HEAD/assets/screenshots/workspace-structure.png)
+| | |
+|---|---|
+| Voraussetzungen | VS Code ab **1.90**, die Erweiterung **AL Language** (Microsoft); für den Harness in der Konsole **Node.js ab 20** |
+| Offen | Ihr AL-Projekt als Ordner in VS Code |
+| Zeitbedarf | wenige Minuten bis zum ersten Ticket |
 
-## Anleitung: vom leeren Ordner zum arbeitsfähigen Projekt
+### Schritt 1: AL-Projekt selbst anlegen
 
-Voraussetzungen: VS Code Desktop ab **1.90**, die Erweiterung *AL Language* von Microsoft, für den Harness in der Konsole Node.js ab **20**.
-
-### 1. AL-Projekt selbst anlegen
 `Cmd/Ctrl + Shift + P` → **AL: Go!**, Plattform und Name wählen, warten, bis das Projekt geöffnet ist.
 
-- **Mit Test-App:** Als Pfad `<Projektname>/App` angeben (z. B. `Agentura2/App`). Die Test-App legt AL Agentura im nächsten Schritt **neben** der App an. Sie darf nie in den App-Ordner gelegt werden, sonst kompiliert der Compiler sie in die App hinein (das Gate *Keine verschachtelten Apps* meldet das).
+- **Mit Test-App:** Als Pfad `<Projektname>/App` angeben (z. B. `Demo/App`). AL Agentura legt die Test-App im nächsten Schritt **neben** der App an. Sie darf nie in den App-Ordner, sonst kompiliert der Compiler sie in die App hinein (das Gate *Keine verschachtelten Apps* meldet das).
 - **Ohne Test-App:** ein normaler Pfad genügt.
 
-### 2. Projekt ergänzen
-Im geöffneten App-Ordner in der Seitenleiste **AL Agentura** die Karte **AL-Projekt ergänzen** wählen (oder **AL Agent: Complete AL Project** ausführen). Das Panel führt Schritt für Schritt; die Leiste oben zeigt Fortschritt und Gewähltes, „Zurück“ ist jederzeit möglich.
+Die Extension startet *AL: Go!* nicht selbst.
 
-1. **Projektart wählen:** *Standard* (Ordner Tables, Pages, Codeunits, PermissionSets), *Modular* (fachliche Module) oder *Angepasste Architektur* (Module, Fähigkeiten, Projektaufnahme, Ordner). Die Projektaufnahme ist optional; leere Punkte erscheinen als „offen“ in der Dokumentation.
-2. **Test-App (nur wenn gewählt):** Publisher bestätigen oder ändern und den vorgeschlagenen Objekt-ID-Bereich prüfen. Der Bereich beginnt hinter dem der App und ist anpassbar; Werte aus der `app.json` der App werden nie überschrieben.
-3. **Vorschau prüfen** und **Fehlende Dateien anlegen** bestätigen. Vorhandene Dateien bleiben unberührt; was Microsoft während der Vorschau anlegt (Symbole, Snapshots), stört nicht.
-4. **Arbeitsbereich öffnen:** Liegt die Struktur über dem geöffneten Ordner (Test-App, `docs`, `harness`, `AGENTS.md`), zeigt die Meldung die Schaltfläche **Arbeitsbereich öffnen**. Ab jetzt im Arbeitsbereich arbeiten: App, Test-App und Projektdateien sind dort gemeinsam sichtbar.
+### Schritt 2: Projekt ergänzen
 
-### 3. Entwicklungsumgebung herstellen
-**AL: Download symbols** (je App), dann **AL Agent: Check Readiness** und **AL Agent: Run Quality Gates**. Compiler, Analyzer und .NET-Laufzeit werden automatisch aus *AL Language* gefunden.
+Klicken Sie in der Activity Bar auf das **AL-Symbol** (oder in der Titelleiste des Editors), dann auf die Karte **Projekt ergänzen**. Das Panel führt durch die Schritte; links sehen Sie Fortschritt und Gewähltes, **Zurück** ist jederzeit möglich.
 
-### 4. Mit einem Coding-Agenten arbeiten
-1. Ticket in `TODO.md` schreiben.
-2. **AL Agent: Create Context Package**: ein oder mehrere Tickets wählen (Kontrollkästchen oben links wählt alle). Das Paket wird angezeigt und nicht gespeichert; es lässt sich kopieren oder durch einen **Kurz-Prompt** ersetzen. Der Agent liest `AGENTS.md`, `TODO.md` und die verlinkten Dokumente ohnehin selbst im Projekt, der Kurz-Prompt genügt also für spätere Aufträge.
-3. Paket oder Kurz-Prompt (alternativ den Startprompt aus `GETTING_STARTED.md`) an den Agenten übergeben. Ein beauftragtes Ticket umfasst Umsetzung, Tests, Fehlerkorrekturen und Dokumentation.
-4. Nach Änderungen: **Run Quality Gates** und **Check Context Drift**.
+1. **Projektart:** *Standard* (Ordner Tables, Pages, Codeunits, PermissionSets), *Modular* (fachliche Module) oder *Angepasst* (Module, Objekttypen, Fähigkeiten, Projektaufnahme).
+2. **Test-App** (nur wenn gewählt): Publisher bestätigen und den vorgeschlagenen Objekt-ID-Bereich prüfen. Der Bereich beginnt hinter dem der App und ist anpassbar; Werte aus Ihrer `app.json` werden nie überschrieben.
+3. **Vorschau:** Der Baum zeigt, was neu entsteht, was schon da ist und was übersprungen wird. Noch wurde nichts geschrieben.
+4. **Ausführen:** **Fehlende Dateien anlegen** bestätigen. Was Microsoft während der Vorschau anlegt (Symbole, Snapshots), stört nicht.
+5. **Arbeitsbereich öffnen:** Liegt die Struktur über dem geöffneten Ordner (Test-App, `docs`, `harness`, `AGENTS.md`), bietet das Ergebnis **Arbeitsbereich öffnen** an. Ab jetzt dort arbeiten: App, Test-App und Projektdateien sind gemeinsam sichtbar.
+
+### Schritt 3: Entwicklungsumgebung herstellen
+
+**AL: Download symbols** (je App), dann in der Seitenleiste **Bereitschaft prüfen** und **Quality Gates**. Compiler, Analyzer und .NET-Laufzeit werden automatisch aus *AL Language* gefunden.
+
+### Schritt 4: Ticket schreiben und Agent starten
+
+Ticket in `TODO.md` schreiben, **Kontextpaket** erzeugen und dem Agenten übergeben. Details in [Abschnitt 7](#7-mit-einem-coding-agenten-arbeiten).
 
 ### Befehle
+
+Alle Aufgaben stehen als Karten in der Seitenleiste. Über die Befehlspalette (`Cmd/Ctrl + Shift + P`):
 
 | Befehl | Zweck |
 | --- | --- |
@@ -101,9 +118,103 @@ Im geöffneten App-Ordner in der Seitenleiste **AL Agentura** die Karte **AL-Pro
 | **AL Agent: Check Context Drift** | Veraltete Dokumentation erkennen und nach Bestätigung aktualisieren |
 | **AL Agent: Run Quality Gates** | Prüfungen ausführen (nur vertrauenswürdige Ordner) |
 
-## Komplexes Beispiel
+---
 
-Abrechnung mit unterschiedlich aufgebauten Modulen: **Angepasste Architektur** wählen. Die Spezifikation liegt danach als `al-agentura.json` im Projekt und lässt sich von Hand erweitern; **Improve Project** gleicht sie mit dem Projekt ab.
+## 5. Funktionsumfang
+
+<details open>
+<summary><b>Projekt ergänzen</b></summary>
+
+- Stepper in einem Panel: Projektart, Module, Objekttypen, Fähigkeiten, Projektaufnahme, Test-App, Vorschau, Ausführen, Ergebnis.
+- *Standard*, *Modular* oder *Angepasst*; die Architektur-Engine legt nur die Ordner an, die das Projekt braucht.
+- Optionale Fähigkeiten: ControlAddIn mit Starter, API, Reports, Übersetzungen, Hintergrundprozesse, separate Test-App, UI-Tests, Harness und Quality Gates, Testdatenstrategie, CI-Beispiel.
+- Unvollständige Eingaben bleiben als Entwurf erhalten und lassen sich verwerfen.
+- `app.json` und `launch.json` Ihrer App bleiben unverändert.
+</details>
+
+<details>
+<summary><b>Bereitschaft</b></summary>
+
+- Zeigt Stufe für Stufe, was bis zum ersten Build fehlt: AL-Projekt, AL Language, AL-Konfiguration, Verbindung (`launch.json`), Symbole, Compiler und .NET; dann „bereit zum Kompilieren“, „Build bestätigt“, „Sandbox bereit“.
+- Bietet den nächsten Schritt als Knopf an (zum Beispiel Symbole laden).
+</details>
+
+<details>
+<summary><b>Projekt verbessern</b></summary>
+
+- Befund mit Begründung, dann Auswahl von Fähigkeiten, Agent-Adaptern (Claude, Copilot) und neuen Modulen.
+- Vorschau, bestätigtes Anlegen nur fehlender Dateien, danach Vergleich abweichender Dateien.
+- `al-agentura.json` und unveränderte erzeugte Dokumente werden nur nach eigener Bestätigung aktualisiert.
+</details>
+
+<details>
+<summary><b>Kontextpakete</b></summary>
+
+- Für ein oder mehrere Tickets (auch alle auf einmal): Pflichtregeln, betroffene Module, gezielte Quellpfade.
+- Budget und Auslassungen sind sichtbar; die Größe wird als gekennzeichnete Schätzung (Zeichen/4) angegeben.
+- Das Paket wird angezeigt, nicht gespeichert; kopierbar als Vollpaket oder als Kurz-Prompt.
+</details>
+
+<details>
+<summary><b>Kontextstand (Drift)</b></summary>
+
+- Erkennt veraltete erzeugte Dokumentation und veraltete Kontextpakete.
+- Aktualisiert nur unveränderte erzeugte Dateien, nach Auswahl und Bestätigung, mit Vergleich und Protokoll. Von Hand bearbeitete Dateien werden nie überschrieben.
+</details>
+
+<details>
+<summary><b>Harness und Quality Gates</b></summary>
+
+- Abhängigkeitsfreier Runner mit Nachweis (`--evidence`), CI-Beispiel und bestätigter Ausführung in VS Code.
+- Textprüfungen, Symbole, Compiler, Analyzer, Tests, Projektbefehle und manuelle Gates.
+</details>
+
+<details>
+<summary><b>AL-Entwicklungsregeln</b></summary>
+
+- Versionierte, offline nutzbare Regelbibliothek in jedem Projekt: Stil, Namen, Architektur, Performance, Events, Fehler, Tests, Sicherheit, Upgrade, Übersetzungen, Analyzer, Integration.
+- Die Ebene jeder Regel ist gekennzeichnet (Plattform, Empfehlung, Konvention); es sind konfigurierbare Empfehlungen, keine erfundenen Microsoft-Pflichten.
+</details>
+
+---
+
+## 6. Was im Projekt entsteht
+
+Nach dem Ergänzen finden Sie, je nach Auswahl, unter anderem:
+
+| Datei oder Ordner | Zweck |
+|---|---|
+| `AGENTS.md` | Knapper Einstieg und Arbeitsregeln für Coding-Agenten (ein vorhandenes `AGENTS.md` wird nur um einen markierten Block erweitert) |
+| `TODO.md` | Hier schreiben Sie Tickets; ein Ticket pro Auftrag |
+| `GETTING_STARTED.md` | Kopierprompt für den ersten Auftrag |
+| `AGENT_INITIALIZATION.md`, `docs/GAPS.md` | Erkannter Projektstand und offene Punkte |
+| `docs/` | Projekt, Architektur, Konventionen, Qualität, AL-Regeln (`docs/engineering/al/`), Modulindex |
+| `al-agentura.json` | Spezifikation: was das Projekt ist (Module, Fähigkeiten); von Hand erweiterbar |
+| `harness/` | Quality-Gate-Runner und Konfiguration |
+| `Test/` | Separate Test-App neben der App (wenn gewählt) |
+| `*.code-workspace` | Arbeitsbereich mit App, Test-App und Projektdateien |
+| `CLAUDE.md` | Adapter, der auf `AGENTS.md` verweist (wenn gewählt) |
+
+Bei bestehendem Projekt gibt es zuerst Modulindex und Lückenliste. Fachliche Inhalte trägt ein Agent nach Prüfung ein; AL Agentura erfindet keine Fachlichkeit.
+
+---
+
+## 7. Mit einem Coding-Agenten arbeiten
+
+1. **Ticket schreiben:** In `TODO.md` eine Überschrift `## T-001 – Titel` mit Beschreibung und Akzeptanzkriterien.
+2. **Kontextpaket erzeugen:** Seitenleiste → **Kontextpaket**. Tickets wählen (das Kontrollkästchen oben wählt alle), betroffene Module prüfen, **Paket erzeugen**.
+3. **Übergeben:** **Kurzen Agent-Prompt kopieren** genügt meist, denn der Agent liest `AGENTS.md`, `TODO.md` und die verlinkten Dokumente selbst im Projekt. Das **vollständige Paket** hilft, wenn der Agent keinen Dateizugriff hat. Alternativ der Startprompt aus `GETTING_STARTED.md`.
+4. **Ergebnis prüfen:** **Quality Gates** ausführen und **Kontextstand prüfen**.
+
+Ein beauftragtes Ticket umfasst Umsetzung, Tests, Fehlerkorrekturen und Dokumentation. Ein Ticket wird nur auf ausdrückliche Auswahl bearbeitet, nie automatisch die ganze Liste.
+
+---
+
+## 8. Beispiele und Einstellungen
+
+### Komplexes Beispiel
+
+Abrechnung mit unterschiedlich aufgebauten Modulen: **Angepasst** wählen. Die Spezifikation liegt danach als `al-agentura.json` im Projekt und lässt sich von Hand erweitern; **Projekt verbessern** gleicht sie mit dem Projekt ab.
 
 ```json
 {
@@ -119,44 +230,69 @@ Abrechnung mit unterschiedlich aufgebauten Modulen: **Angepasste Architektur** w
 }
 ```
 
-Module ohne Angaben bleiben flach. Technische Werte (Publisher, Version, Runtime, ID-Bereich) kommen aus der `app.json` der App, nichts wird erfunden.
+Module ohne Angaben bleiben flach. Technische Werte (Publisher, Version, Runtime, ID-Bereich) kommen aus der `app.json` Ihrer App, nichts wird erfunden.
 
-## Bestehendes Projekt nachrüsten
+### Bestehendes Projekt nachrüsten
 
-**AL Agent: Improve Project** → Befunde mit Begründung lesen → Fähigkeiten wählen → Vorschau → **Fehlende Dateien anlegen**. Vorhandene Dateien bleiben byteidentisch; `al-agentura.json` und unveränderte erzeugte Dokumente werden nur nach eigener Bestätigung aktualisiert. Enthält ein Projekt eigenen AL-Code, liegen `.al`-Starter als `.al.template` bei; `app.json` wird nie geändert.
+Seitenleiste → **Projekt verbessern**: Befund lesen → Fähigkeiten wählen → Vorschau → **Fehlende Dateien anlegen**. Enthält ein Projekt eigenen AL-Code, liegen `.al`-Starter als `.al.template` bei; `app.json` wird nie geändert.
 
-## Quality Gates
+### Einstellungen
 
-`node harness/run.mjs --evidence` oder der Befehl in VS Code. Compiler und Analyzer der AL Language sowie die passende .NET-Laufzeit werden automatisch gefunden; nötig sind Symbole in `.alpackages`. AppSource-Projekte melden so lange Analyzer-Fehler, bis die Publisher-Angaben in `app.json` stehen. Manuelle Gates werden mit Fingerprint nachgewiesen; siehe `harness/README.md` im Zielprojekt.
+| Einstellung | Standard | Wirkung |
+|---|---|---|
+| `alAgentura.context.budgetCharacters` | 60000 | Zeichenbudget für Kontextpakete; Pflichtregeln werden nie gekürzt, bei Überschreitung wird gewarnt |
+| `alAgentura.context.watchDrift` | an | Veraltete Dokumentation im Hintergrund erkennen und in der Statusleiste anzeigen; es wird nichts geändert |
 
-## Sicherheit und Grenzen
+---
 
-- Schreibvorgänge nur auf lokale `file:`-Ziele, nach Vorschau und Zustimmung; die Test-App entsteht neben der App im Elternordner des geöffneten Projekts. Überschrieben werden nur unveränderte, von AL Agentura erzeugte Dokumente, nach Auswahl und Bestätigung.
-- Die Extension startet kein `AL: Go!` und wartet nicht darauf.
-- Nicht automatisiert geprüft: BC-Client, AL-Tests in einer Sandbox, Windows und Linux.
-- Restricted Mode: Lesen und Textvorlagen; **keine** Programmausführung.
-- Quality Gates führen Befehle aus der Projektkonfiguration erst nach Bestätigung aller Befehle aus, ohne Shell. Nur für vertraute Projekte bestätigen.
+## 9. Quality Gates
+
+Seitenleiste → **Quality Gates** oder `node harness/run.mjs --evidence` in der Konsole.
+
+- Compiler und Analyzer der AL Language sowie die passende .NET-Laufzeit werden automatisch gefunden; nötig sind Symbole in `.alpackages`.
+- In VS Code zeigt das Panel vor dem Start alle Projektbefehle und den Vertrauenshinweis; erst **Ausführen** startet etwas.
+- Ergebnisse stehen im Panel; zu jeder Auffälligkeit gibt es einen Knopf, der die betroffene Datei öffnet.
+- AppSource-Projekte melden so lange Analyzer-Fehler, bis die Publisher-Angaben in `app.json` stehen.
+- Manuelle Gates werden mit Fingerprint nachgewiesen; siehe `harness/README.md` im Zielprojekt.
+
+---
+
+## 10. Sicherheit und Grenzen
+
+- Schreibvorgänge nur auf lokale `file:`-Ziele, nach Vorschau und Zustimmung. Überschrieben werden nur unveränderte, von AL Agentura erzeugte Dokumente, nach Auswahl und Bestätigung.
+- Restricted Mode (nicht vertrauenswürdiger Ordner): Lesen und Textvorlagen; **keine** Programmausführung, Quality Gates sind gesperrt.
+- Quality Gates führen Befehle aus der Projektkonfiguration erst nach Bestätigung aus, ohne Shell. Nur für vertraute Projekte bestätigen.
 - Keine Telemetrie, keine eigenen Netzwerkzugriffe, keine Agent-Steuerung. Installation von AL Language und Symboldownload erfolgen nur auf Klick über VS Code bzw. Microsoft.
-- AL-Parser, Secret- und Bridge-Prüfung sind Textprüfungen ohne Garantie. Ein Browser-Mock belegt keine BC-Kompatibilität.
-- Tokenzahlen sind eine gekennzeichnete Schätzung (Zeichen/4).
+- Die Oberfläche läuft in einer abgeschotteten Webview (strenge Content Security Policy, jede Eingabe wird gegen die angezeigte Seite geprüft).
+- Nicht automatisiert geprüft: Business-Central-Client, AL-Tests in einer Sandbox, Windows und Linux.
+- AL-Parser, Secret- und Bridge-Prüfung sind Textprüfungen ohne Garantie.
 
-## Fehlerbehebung
+---
+
+## 11. Fehlerbehebung
 
 | Meldung | Ursache und Schritt |
 | --- | --- |
+| Keine app.json gefunden | Ordner der AL-App öffnen (nicht den übergeordneten); zuerst *AL: Go!* ausführen |
+| Karten in der Seitenleiste sind grau | Der Grund steht darunter, meist: kein Projekt geöffnet oder Ordner nicht vertrauenswürdig |
 | Gate `blocked`: Compiler oder Analyzer fehlt | AL Language installieren; abweichende Orte über `ALC_DLL`, `AL_EXTENSION_PATH`, `DOTNET_PATH` |
 | Gate `blocked`: Symbole fehlen | „AL: Download symbols“ je App |
 | `alc` startet nicht | Benötigte .NET-Laufzeit installieren |
-| Vorschau: „Konflikte im Plan“ | Datei/Ordner mit abweichender Art oder Schreibweise zuerst klären |
-| „Ein Setup ist bereits geöffnet“ | Offenen Wizard oder Vorschau schließen |
-| Spezifikation abgelehnt | Meldung nennt das Feld; nur `schemaVersion` 1 |
+| Vorschau: „Konflikte im Plan“ | Datei oder Ordner mit abweichender Art oder Schreibweise zuerst klären |
+| Vorschau veraltet | Das Projekt hat sich seit der Vorschau geändert; Vorschau neu berechnen, es wurde nichts geschrieben |
+| Spezifikation abgelehnt | Die Meldung nennt das Feld; nur `schemaVersion` 1 |
 
-## Dokumentation
+Fehler und Vorschläge: [GitHub Issues](https://github.com/samdadaa/al-agentura/issues). Bitte keine Tokens, Secrets oder Kundendaten anhängen.
+
+---
+
+## 12. Dokumentation
 
 | Thema | Datei |
 | --- | --- |
 | Konzept und Nicht-Ziele | [KONZEPT.md](https://github.com/samdadaa/al-agentura/blob/HEAD/KONZEPT.md) |
 | Aufgaben und Status (V2) | [TODO2.md](https://github.com/samdadaa/al-agentura/blob/HEAD/TODO2.md), [Nachbesserung](https://github.com/samdadaa/al-agentura/blob/HEAD/TODO2_FIX.md) |
+| Oberfläche | [TODO_UI.md](https://github.com/samdadaa/al-agentura/blob/HEAD/TODO_UI.md), [docs/modules/UI.md](https://github.com/samdadaa/al-agentura/blob/HEAD/docs/modules/UI.md), [ADR 0009](https://github.com/samdadaa/al-agentura/blob/HEAD/docs/architecture/adr/0009-cockpit-ui.md) |
 | V1-Historie | [TODO.md](https://github.com/samdadaa/al-agentura/blob/HEAD/TODO.md) |
 | Entwicklerhandbuch | [GETTING_STARTED.md](https://github.com/samdadaa/al-agentura/blob/HEAD/GETTING_STARTED.md) |
 | Arbeitsvertrag für Coding-Agenten | [AGENTS.md](https://github.com/samdadaa/al-agentura/blob/HEAD/AGENTS.md) |
@@ -169,19 +305,21 @@ Module ohne Angaben bleiben flach. Technische Werte (Publisher, Version, Runtime
 | Marketplace/Release | [docs/operations/MARKETPLACE.md](https://github.com/samdadaa/al-agentura/blob/HEAD/docs/operations/MARKETPLACE.md) |
 | Änderungen | [CHANGELOG.md](https://github.com/samdadaa/al-agentura/blob/HEAD/CHANGELOG.md) |
 
-## Entwicklung und Tests
+---
+
+## 13. Entwicklung und Tests
 
 ```bash
 npm ci
 npm run compile
-npm test            # Kompilieren + Node-Unit-Tests
-npm run test:host   # echter VS-Code-Host (VS Code erforderlich)
-npm run verify      # vollständiger Qualitätslauf inkl. Paketprüfung
-npm run package     # VSIX erstellen
+npm test               # Kompilieren + Node-Unit-Tests
+npm run test:host      # echter VS-Code-Host (VS Code erforderlich)
+npm run verify         # vollständiger Qualitätslauf inkl. Paketprüfung
+npm run package        # VSIX erstellen
 npm run clean:release  # generierte Artefakte und alte VSIX entfernen
 ```
 
-Mit **F5** startet der Extension Development Host. Fehler und Vorschläge: [GitHub Issues](https://github.com/samdadaa/al-agentura/issues) – bitte keine Tokens, Secrets oder Kundendaten anhängen.
+Mit **F5** startet der Extension Development Host. Entwicklung mit Node.js ab 22.
 
 ## Lizenz
 

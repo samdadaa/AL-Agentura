@@ -7,7 +7,7 @@ import { PreviewTree } from '../preview/tree';
  */
 export type Tone = 'ok' | 'warn' | 'error' | 'info' | 'muted';
 /** Fixed set of drawn symbols; unknown names render as a neutral dot. */
-export const ICONS = ['project', 'check', 'tools', 'package', 'refresh', 'shield', 'folder', 'file', 'warning', 'play', 'info', 'list', 'copy', 'open'] as const;
+export const ICONS = ['project', 'check', 'tools', 'package', 'refresh', 'shield', 'logo', 'folder', 'file', 'warning', 'play', 'info', 'list', 'copy', 'open'] as const;
 export type Icon = typeof ICONS[number];
 
 export interface Option {
