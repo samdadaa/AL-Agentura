@@ -110,6 +110,9 @@ export class Cockpit implements vscode.Disposable {
     });
   }
 
+  /** Shows a flow again after it finished loading; ignored when another flow replaced it. */
+  refresh(flow: Flow): void { if (this.flow === flow) this.render(); }
+
   private render(): void {
     if (!this.flow || !this.panel) return;
     this.page = this.flow.render();

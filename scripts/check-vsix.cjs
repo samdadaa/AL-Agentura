@@ -1,5 +1,6 @@
 const fs=require('node:fs');
 const path=require('node:path');
+const {isDeepStrictEqual}=require('node:util');
 const {inflateRawSync}=require('node:zlib');
 const {createHash}=require('node:crypto');
 const {root,walk,fingerprint,save}=require('./quality-evidence.cjs');
@@ -36,6 +37,12 @@ function iconDimensions(bytes) {
     throw new Error(`Extension-Icon ist ${width} × ${height} Pixel; maximal 1024 × 1024 Pixel erlaubt.`);
   return {width,height};
 }
+function referencedIcons(manifest) {
+  const contributes=manifest.contributes||{};
+  return [manifest.icon,...Object.values(contributes.viewsContainers||{}).flat().map(container=>container.icon),
+    ...(contributes.commands||[]).flatMap(command=>typeof command.icon==='string'?[command.icon]:Object.values(command.icon||{}))]
+    .filter(file=>file && !file.startsWith('$('));
+}
 function checkVsix(file) {
   const manifest=require('../package.json'); const bytes=fs.readFileSync(file); const entries=readZip(bytes);
   const allowed=name=>name==='[Content_Types].xml'||name==='extension.vsixmanifest'||
@@ -54,11 +61,14 @@ function checkVsix(file) {
   const icon=iconDimensions(entries.get('extension/'+manifest.icon));
   const packaged=JSON.parse(entries.get('extension/package.json'));
   for(const field of ['name','version','publisher','license','icon','main']) if(packaged[field]!==manifest[field]) throw new Error('Paketmetadaten stimmen nicht: '+field);
+  // The UI exists only through these declarations; a stale manifest ships a working extension without any surface.
+  for(const field of ['engines','contributes','activationEvents','capabilities']) if(!isDeepStrictEqual(packaged[field],manifest[field])) throw new Error('Paketmanifest veraltet: '+field);
+  for(const file of referencedIcons(packaged)) if(!entries.has('extension/'+file)) throw new Error('Referenziertes Symbol fehlt: '+file);
   const xml=entries.get('extension.vsixmanifest').toString('utf8');
   if(!xml.includes('extension/assets/Logo.png')||!xml.includes(`Version="${manifest.version}"`)||!xml.includes(`Publisher="${manifest.publisher}"`)) throw new Error('VSIX-Metadaten oder Logo fehlen.');
   return {passed:true,sourceHash:fingerprint(),version:manifest.version,icon,sha256:createHash('sha256').update(bytes).digest('hex'),files:entries.size};
 }
-module.exports={readZip,checkVsix,iconDimensions};
+module.exports={readZip,checkVsix,iconDimensions,referencedIcons};
 if(require.main===module) {
   try {
     const manifest=require('../package.json');

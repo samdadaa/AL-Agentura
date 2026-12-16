@@ -1,6 +1,18 @@
 # Changelog
 
-## 2.0.0 – unveröffentlicht
+## 2.0.1 – 2026-12-17
+
+- Added: ticket management in the panel. “New Ticket” is one form; only title and requirements are mandatory. Number, metadata, test and acceptance checklists are generated and appended to the ticket file.
+- Added: ticket list with status, priority, progress, created and last edited; search, filters and date filters with a calendar. Detail view with coloured section titles; status, priority and checkboxes are saved immediately.
+- Added: automatic and external numbering, duplicate detection, two-way synchronisation with file changes; real conflicts are shown and never overwritten silently.
+- Added: monorepo support: all `TODO*.md` in all subfolders are listed and chosen by folder.
+- Added: agents learn the ticket format (hint in new ticket files, section in generated `AGENTS.md`, append to an existing `AGENTS.md` after a preview).
+- Added: settings `alAgentura.tickets.file`, `.prefix`, `.numbering`; commands “New Ticket” and “Ticket Management”.
+- Changed: context package and drift check read the chosen ticket file instead of always `TODO.md`.
+- Fixed: side bar, views and editor title button could be missing although 2.0.0 was shown as installed (a leftover local test build with the same number was reused). Settings and workspace data are kept.
+- Changed: the package check also compares contributions and activation events of the VSIX with the manifest.
+
+## 2.0.0 – 2026-12-15
 
 - Added: own side bar “AL Agentura” (Activity Bar) with status, next step and one card per task, and one workspace panel for all flows. “Complete AL Project” and “Improve Project” are steppers (project type, modules, object types, capabilities, intake, test app, preview, run, result); preview tree, results, quality gate results, context package and drift appear inside the panel.
 - Changed: no more chains of quick picks, preview tabs, static report tabs or modal pickers; quality gates are confirmed inside the panel (project commands listed) and nothing runs before the run action. See ADR 0009.

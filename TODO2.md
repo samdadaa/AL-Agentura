@@ -377,6 +377,81 @@ Nachbesserung FIX-07/08: Werkzeuge werden automatisch gefunden; Gate-Arten unter
 
 **Stand V2-082 (14.12.2026): Teilweise, Zur Prüfung.** Version 2.0.0, Beschreibung, Keywords, CHANGELOG und README synchron; VSIX geprüft; Installiert-Suite und isoliertes Upgrade von 1.0.4 bestanden. **Offen:** neue Screenshots (die vorhandenen zeigen die alte Vorschau). Nichts veröffentlicht. Benutzerabnahme offen.
 
+## V2-083 — Regression: Oberfläche fehlt nach Update (2.0.1)
+
+**Status:** Erledigt · Vom Benutzer abgenommen am 17.12.2026; ausgeliefert als Version 2.0.1.
+
+- [x] Ursache belegt: Ein Teststand mit der Nummer 2.0.0 (14.12., ohne `viewsContainers`/`views`/`menus`) blieb als Ordner `samerdadah.al-agentura-2.0.0` liegen. Die Marketplace-Installation derselben Nummer verwendete ihn weiter. In isoliertem Profil nachgestellt (1.0.4 + Altordner → Update meldet Erfolg, UI fehlt).
+- [x] Version 2.0.1; `check-vsix` vergleicht `engines`, `contributes`, `activationEvents`, `capabilities` und referenzierte Symbole; Release-Anleitung und Changelog ergänzt.
+- [x] Tests (macOS arm64, VS Code 1.147.0): 152/152 Unit; Host all/restricted/installed und `test:package` bestanden. Isolierte Profile: defekter Zustand → 2.0.1 samt Neustart, Neuinstallation, Update von 1.0.4 und 2.0.0: Container und View vorhanden, Einstellung erhalten.
+- [x] `npm audit`: `semver` 7.8.5 → 7.8.6 (nur Lockfile, mit Freigabe des Nutzers am 16.12.2026); `npm run verify` vollständig bestanden, einschließlich `release:check`.
+- [x] Benutzerabnahme (17.12.2026).
+- [ ] Windows/Linux nicht geprüft. Noch nicht veröffentlicht.
+
+## V2-084 — Integrierte Ticketverwaltung (Zielversion 2.1.0)
+
+**Status:** Erledigt · Vom Benutzer abgenommen am 17.12.2026; ausgeliefert als Version 2.0.1 · **Priorität:** Normal · **Abhängigkeiten:** V2-083
+**Erstellt am:** 16.12.2026 · **Zuletzt geändert:** 17.12.2026
+
+Auftrag: Ticketformular und -übersicht im bestehenden Panel; Nummer, Metadaten, Test- und Abnahmelisten automatisch; Markdown als einzige Datenquelle (Anforderungen 3.1–3.18, Tests 7, Abnahme 8 des Auftrags).
+
+### Implementierungsnachweis
+- [x] Funktionen: New Ticket (ein Formular), Local/External, Duplikatprüfung, Übersicht mit Suche/Filtern/Fortschritt, Bearbeiten, Vorschau, Dateibeobachtung, Befehle und Einstellungen.
+- [x] Neu: `src/core/tickets/`, `src/core/ui/tickets.ts`, `src/commands/tickets.ts`, `src/generation/ticketFile.ts`, `src/workspace/ticketProject.ts`, `tests/tickets.test.cjs`, `tests/host/tickets.cjs`, ADR 0010, `docs/modules/Tickets.md`.
+- [x] Geändert: Seitenmodell/Protokoll/Client/CSS, Startseite, Panel, Kontextpaket/Drift/Handoff (eingestellte Ticketdatei), Projektindizierung (Duplikate), Manifest, README, Changelog, Sicherheit.
+- [x] Wiederverwendet: Cockpit, Seitenmodell, Nachrichtenprotokoll, `readProjectText`, Spezifikation (`affix`).
+- [x] Entscheidungen und Ticketstruktur: ADR 0010.
+- [x] Tests (macOS arm64, VS Code 1.147.0): 169/169 Unit; Host all/restricted/installed; `test:package` (153 Dateien). Client in Headless Chrome: Hell/Dunkel, 300 px, Wachsen, Fokus, Cmd+Enter, Zurücksetzen, Tab-Reihenfolge.
+- [x] Installiertes VSIX in isolierten Profilen: Neuinstallation, Update von Marketplace 2.0.0, Neustart; Views und Befehle registriert. Multi-Root einmalig geprüft (nicht Teil der Testsuite).
+- [x] Sicherheit: nur `.md` im Projekt, keine Verknüpfungen, kein Schreiben bei ungespeicherten Änderungen; siehe `docs/security/SECURITY.md`.
+
+### Bekannte Einschränkungen und offene Punkte
+- [x] `npm audit`: `semver` 7.8.5 → 7.8.6 (nur Lockfile, mit Freigabe des Nutzers am 16.12.2026); `npm run verify` vollständig bestanden, einschließlich `release:check`.
+- [ ] Sichtprüfung in echtem VS Code (auch Hochkontrast) durch den Projektverantwortlichen.
+- [ ] Windows und Linux nicht geprüft.
+- [ ] Nach externen Nummern zählt der lokale Modus ab der höchsten weiter (nach AL-4821 folgt AL-4822).
+- [ ] Duplikate sind kein Quality Gate des Projekt-Harness; die Projektindizierung liest die eingestellte Datei, nicht die Panelauswahl.
+- [ ] „Nicht anwendbar: Grund“ wird als Text erfasst, ohne eigenes Bedienelement.
+- [x] README mit eigener Animation zur Ticketverwaltung (17.12.2026).
+- [x] Benutzerabnahme (17.12.2026). Noch nicht veröffentlicht.
+
+## V2-085 — Ticketmanagement und bidirektionale Synchronisierung (Zielversion 2.1.0)
+
+**Status:** Erledigt · Vom Benutzer abgenommen am 17.12.2026; ausgeliefert als Version 2.0.1 · **Priorität:** Normal · **Abhängigkeiten:** V2-084
+**Erstellt am:** 16.12.2026 · **Zuletzt geändert:** 17.12.2026
+
+Auftrag: V2-084 gegen den Quellcode abgleichen und nur Fehlendes ergänzen: Details per Klick, direktes Abhaken und Speichern, Synchronisierung in beide Richtungen, Konfliktbehandlung.
+
+### Implementierungsnachweis
+- [x] Aus V2-084 vorhanden: Liste, Suche, Filter, Fortschritt, Bearbeitungsformular mit Auswahlfeldern, Dateibeobachtung der Liste, Schreibschutz, Absprung in die Datei.
+- [x] Neu: Detailansicht per Klick; Checkboxen, Status, Priorität sofort gespeichert; Details und Formular folgen externen Änderungen; Zusammenführen je Feld mit Konfliktanzeige; Entwürfe beim Bearbeiten; Warnung und Schreibsperre bei offenem Codeblock.
+- [x] Dateien: neu `src/core/tickets/view.ts`, `merge.ts`; geändert `edit.ts`, `core/ui/{model,protocol,tickets}.ts`, `commands/tickets.ts`, `resources/webview/*`, Tests, README, Changelog, ADR 0010, Modul Tickets.
+- [x] Entscheidungen: ADR 0010, Ergänzung V2-085. Die Zeilen-Schaltflächen der Liste entfielen zugunsten des Zeilenklicks.
+- [x] Tests (macOS arm64, VS Code 1.147.0): 173/173 Unit; Host all/restricted/installed mit Synchronisierung, Konflikt, Entwurf, neuem/entferntem Ticket, offenem Codeblock, Schreibfehler. Headless Chrome: Details und Liste hell/dunkel, 300 px, Klick auf Zeile/Checkbox/Status.
+- [x] VSIX: `test:package` (155 Dateien); Neuinstallation und Update von Marketplace 2.0.0 samt Neustart in isolierten Profilen.
+
+### Bekannte Einschränkungen und offene Punkte
+- [x] `npm audit`: `semver` 7.8.5 → 7.8.6 (nur Lockfile, mit Freigabe des Nutzers am 16.12.2026); `npm run verify` vollständig bestanden, einschließlich `release:check`.
+- [ ] Sichtprüfung in echtem VS Code (auch Hochkontrast), Windows und Linux offen.
+- [ ] Entwürfe gelten nur bis zum Schließen des Fensters.
+- [ ] Zwischen letzter Prüfung und Schreiben bleibt ein kleines Zeitfenster (`workspace.fs` ohne atomaren Vergleich).
+- [ ] Dateisysteme ohne Änderungsereignisse (manche virtuellen): „Aktualisieren“ bleibt als Schaltfläche.
+- [x] Benutzerabnahme (17.12.2026). Noch nicht veröffentlicht.
+
+## V2-086 — Ticketverwaltung: Monorepo, Agentenformat, Listenfilter (2.1.1)
+
+**Status:** Erledigt · Vom Benutzer abgenommen am 17.12.2026; ausgeliefert als Version 2.0.1 · Rückmeldung zur Erprobung von V2-084/085
+
+- [x] Alle `TODO*.md` in Unterordnern finden, Auswahl nach Ordner und Datei; Projekte ohne Liste anbieten (Host-Test Monorepo).
+- [x] Ticketformat für Agenten: Kommentar in neuen Dateien, Abschnitt in erzeugter `AGENTS.md`, Anhängen an vorhandene `AGENTS.md` nach Vorschau (Unit- und Host-Test).
+- [x] Unbekannte Abschnitte bleiben in den Details sichtbar; Abschnittstitel farbig (Headless-Chrome, hell/dunkel). Rückmeldung Benutzer: Linie links entfernt (2.1.2).
+- [x] Liste mit Spalten inklusive Priorität; Filter *Erstellt* und *Bearbeitet* mit Kalenderfeldern (Unit-, Host- und Darstellungstest).
+- [x] Abnahme durch den Benutzer (17.12.2026).
+- [ ] Kalenderauswahl und Hochkontrast nicht eigens belegt.
+- [ ] Windows/Linux: nicht geprüft.
+
+Die oben genannten Zwischennummern 2.1.0–2.1.2 waren lokale Teststände; veröffentlicht wird der Gesamtstand als 2.0.1.
+
 ## Globale Definition of Done
 
 - [x] Architektur für jedes gewählte Feature bedarfsgerecht; keine künstlichen Objektordner, kein manueller Nachbereinigungsbedarf in den Referenzfällen. _(nachgebessert, siehe TODO2_FIX.md)_

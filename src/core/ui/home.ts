@@ -15,6 +15,7 @@ export interface HomeStatus {
 export const HOME_COMMANDS: Readonly<Record<string, string>> = {
   complete: 'alAgentura.completeProject', readiness: 'alAgentura.checkReadiness', improve: 'alAgentura.improveProject',
   context: 'alAgentura.createContextPackage', drift: 'alAgentura.checkContextDrift', gates: 'alAgentura.runQualityGates',
+  'new-ticket': 'alAgentura.newTicket', tickets: 'alAgentura.manageTickets',
   'open-folder': 'workbench.action.files.openFolder'
 };
 
@@ -30,7 +31,7 @@ const NEXT: Record<NextStep, { title: string; text: string }> = {
   'open-folder': { title: 'Ordner öffnen', text: 'Öffnen Sie den Ordner Ihres AL-Projekts, damit AL Agentura es erkennen kann.' },
   'create-project': { title: 'AL-Projekt anlegen', text: 'Im geöffneten Ordner liegt noch keine app.json. Legen Sie das AL-Projekt zuerst selbst an (z. B. mit „AL: Go!“); danach ergänzt AL Agentura Struktur und Regeln.' },
   complete: { title: 'Projekt ergänzen', text: 'Das AL-Projekt ist da. Als Nächstes ergänzen Sie Struktur, Agent-Dokumentation und Prüfungen. Bestehende Dateien bleiben unverändert.' },
-  context: { title: 'Mit einem Ticket arbeiten', text: 'Schreiben Sie ein Ticket in TODO.md und erzeugen Sie dafür ein Kontextpaket für Ihren Agenten.' }
+  context: { title: 'Mit einem Ticket arbeiten', text: 'Legen Sie mit „New Ticket“ ein Ticket an und erzeugen Sie dafür ein Kontextpaket für Ihren Agenten.' }
 };
 
 export function homePage(status: HomeStatus): Page {
@@ -45,6 +46,8 @@ export function homePage(status: HomeStatus): Page {
     ({ id, icon, title, text, ...(step === id ? { primary: true, badge: 'Nächster Schritt', tone: 'info' as const } : {}), ...extra });
   const cards: ActionCard[] = [
     ...(step === 'open-folder' ? [card('open-folder', 'folder', 'Ordner öffnen', 'AL-Projektordner auswählen')] : []),
+    card('new-ticket', 'file', 'New Ticket', 'Titel und Anforderungen eingeben, fertig', status.folder ? {} : { disabled: true, reason: 'Benötigt einen geöffneten Ordner.' }),
+    card('tickets', 'list', 'Ticket Management', 'Tickets suchen, bearbeiten und Fortschritt sehen', status.folder ? {} : { disabled: true, reason: 'Benötigt einen geöffneten Ordner.' }),
     card('complete', 'project', 'Projekt ergänzen', 'Struktur, Regeln und Prüfungen schrittweise zusammenstellen',
       needsProject ? { disabled: true, reason: 'Benötigt einen geöffneten AL-Projektordner mit app.json.' } : {}),
     card('readiness', 'check', 'Bereitschaft prüfen', 'Was fehlt bis zur Entwicklung?', status.folder ? {} : { disabled: true, reason: 'Benötigt einen geöffneten Ordner.' }),

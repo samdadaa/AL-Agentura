@@ -17,6 +17,7 @@ import { ClientEvent, Page } from '../core/ui/model';
 import { contextModulesPage, contextResultPage, contextTicketsPage, driftPage, writable } from '../core/ui/pages';
 import { openSuggestion } from '../ui/suggestions';
 import { readProjectText } from '../workspace/readText';
+import { activeTicketFile } from '../workspace/ticketProject';
 import { resolveWorkspaceRoot } from '../workspace/resolveWorkspace';
 import { runCommand } from './runCommand';
 
@@ -59,7 +60,7 @@ async function load(extensionUri: vscode.Uri): Promise<{ root: vscode.Uri; bundl
 
 
 interface ContextEnv {
-  readonly root: vscode.Uri; readonly project: IndexedProject; readonly tickets: readonly Ticket[]; readonly state: vscode.Memento; readonly logger: Logger;
+  readonly root: vscode.Uri; readonly project: IndexedProject; readonly tickets: readonly Ticket[]; readonly file: string; readonly state: vscode.Memento; readonly logger: Logger;
   readonly available: readonly { id: string; label: string }[];
 }
 
@@ -77,7 +78,7 @@ class ContextFlow implements Flow {
   private label(): string { return ticketLabel(this.chosen().map(ticket => ticket.id)); }
 
   render(): Page {
-    if (this.step === 'tickets') return contextTicketsPage(this.env.tickets, this.selected);
+    if (this.step === 'tickets') return contextTicketsPage(this.env.tickets, this.selected, this.env.file);
     if (this.step === 'modules') return contextModulesPage(this.env.available, this.modules, this.label());
     return contextResultPage(this.value!, this.label(), this.copied);
   }
@@ -106,7 +107,7 @@ class ContextFlow implements Flow {
     else if (id === 'restart') { this.value = undefined; this.copied = undefined; this.step = 'tickets'; }
     else if (id === 'create') await this.create();
     else if (id === 'copy-package' || id === 'copy-prompt') {
-      await vscode.env.clipboard.writeText(id === 'copy-package' ? this.value!.text : handoffPrompt(this.ids));
+      await vscode.env.clipboard.writeText(id === 'copy-package' ? this.value!.text : handoffPrompt(this.ids, this.env.file));
       this.copied = id === 'copy-package' ? 'package' : 'prompt';
     }
   }
@@ -131,10 +132,11 @@ export function registerContextCommand(extensionUri: vscode.Uri, state: vscode.M
     const loaded = await load(extensionUri);
     if (!loaded) return;
     const { root, project } = loaded;
-    const tickets = parseTickets(await readProjectText(root, 'TODO.md', 1024 * 1024) ?? '');
-    if (!tickets.length) { void vscode.window.showWarningMessage('AL Agentura: Keine Tickets (## Überschriften) in TODO.md.'); return; }
+    const file = await activeTicketFile(root, state);
+    const tickets = parseTickets(await readProjectText(root, file, 4 * 1024 * 1024) ?? '');
+    if (!tickets.length) { void vscode.window.showWarningMessage(`AL Agentura: Keine Tickets (## Überschriften) in ${file}.`); return; }
     const available = project.spec?.modules.map(module => ({ label: module.name, id: module.id })) ?? project.index.modules.map(module => ({ label: module.name, id: module.name }));
-    cockpit.open(context => new ContextFlow(context, { root, project, tickets, state, logger, available }));
+    cockpit.open(context => new ContextFlow(context, { root, project, tickets, file, state, logger, available }));
   }, 'Kontextpaket'));
 }
 
@@ -147,7 +149,7 @@ class DriftFlow implements Flow {
   async load(message?: string): Promise<void> {
     const { root, bundle, project, state } = this.env;
     const documents = await readDocuments(root, project);
-    const tickets = parseTickets(await readProjectText(root, 'TODO.md', 1024 * 1024) ?? '');
+    const tickets = parseTickets(await readProjectText(root, await activeTicketFile(root, state), 4 * 1024 * 1024) ?? '');
     const packages = Object.entries(state.get<Packages>(STATE) ?? {}).filter(([key]) => key.startsWith(`${root.toString()}#`)).map(([, value]) => {
       const found = (value.ticketIds ?? [value.ticket]).map(id => tickets.find(item => item.id === id));
       const body = found.length === 1 ? found[0]?.body : combineTickets(found.filter((item): item is Ticket => item !== undefined)).body;

@@ -9,6 +9,7 @@
   var page = null;
   var treeOpen = {};
   var groupOpen = {};
+  var timers = {};
 
   var PATHS = {
     project: 'M2 3.5h12v9H2z M2 6.5h12 M5 9.5h3', check: 'M3 8.5l3 3 7-7', tools: 'M10.5 2.5a3 3 0 0 0-2.7 4.1L2.5 11.9l1.6 1.6 5.3-5.3a3 3 0 0 0 4.1-2.7l-1.8 1.8-1.6-.4-.4-1.6z',
@@ -67,10 +68,12 @@
   }
   function group(block) {
     var key = 'g:' + block.title;
+    var openState = groupOpen[key] === undefined ? !block.collapsed : groupOpen[key];
     var details = el('details', 'card', [
       el('summary', '', [el('span', 'card-title', block.title), block.summary ? el('span', 'summary', block.summary) : null]),
       el('div', 'card-body', block.blocks.map(renderBlock))
-    ], { 'data-key': key, open: groupOpen[key] !== false });
+    ], { 'data-key': key, open: openState });
+    if (block.accent) details.className += ' accent';
     return details;
   }
   function tree(block) {
@@ -101,10 +104,23 @@
   }
   function renderBlock(block) {
     switch (block.kind) {
-      case 'text': return el('p', 'text' + tone(block.tone), block.text);
+      case 'text': return el('p', 'text' + tone(block.tone) + (block.preserve ? ' preserve' : ''), block.text);
+      case 'checks': return el('ul', 'checks', block.items.map(function (item) {
+        var box = el('input', '', null, { type: 'checkbox', 'data-action': item.id, disabled: item.disabled });
+        box.checked = item.checked;
+        return el('li', 'd' + (item.depth || 0), el('label', 'check' + (item.checked ? ' done' : ''), [box, el('span', '', item.label)]), { 'data-key': 'x:' + item.id.slice(8) });
+      }));
       case 'callout': return el('div', 'callout' + tone(block.tone), [block.title ? el('strong', '', (TONE_MARK[block.tone] ? TONE_MARK[block.tone] + ' ' : '') + block.title) : null, el('p', '', block.text)], { role: block.tone === 'error' ? 'alert' : 'note' });
       case 'chips': return el('ul', 'chips', block.chips.map(function (chip, index) { return el('li', 'chip' + tone(chip.tone), chip.text, { 'data-key': 'c:' + index }); }));
-      case 'choice': return el('fieldset', 'set', [el('legend', '', block.label), block.help ? el('p', 'help', block.help) : null,
+      case 'choice': if (block.compact) {
+        var select = el('select', '', block.options.map(function (option) { var node = el('option', '', option.label, { value: option.id, disabled: option.disabled }); node.selected = !!option.selected; return node; }),
+          { 'data-choice': block.id, 'aria-label': block.label });
+        var chosen = block.options.filter(function (option) { return option.selected; })[0];
+        if (chosen) select.setAttribute('data-value', chosen.id);
+        return el('label', 'field compact', [el('span', 'label', block.label), select, block.help ? el('span', 'help', block.help) : null,
+          block.error ? el('span', 'error', '✖ ' + block.error, { role: 'alert' }) : null], { 'data-key': 's:' + block.id });
+      }
+      return el('fieldset', 'set', [el('legend', '', block.label), block.help ? el('p', 'help', block.help) : null,
         el('div', 'opts', block.options.map(function (option) { return optionRow('radio', block.id, option, 'data-choice'); }))]);
       case 'multi': {
         var enabled = block.options.filter(function (option) { return !option.disabled; });
@@ -118,10 +134,11 @@
       }
       case 'field': {
         var multiline = block.rows && block.rows > 1;
-        var input = el(multiline ? 'textarea' : 'input', '', null, { 'data-field': block.id, rows: multiline ? block.rows : undefined, type: multiline ? undefined : 'text',
-          placeholder: block.placeholder, 'aria-invalid': block.error ? 'true' : undefined, 'aria-label': block.label });
+        var input = el(multiline ? 'textarea' : 'input', '', null, { 'data-field': block.id, rows: multiline ? block.rows : undefined, type: multiline ? undefined : block.input === 'date' ? 'date' : 'text',
+          placeholder: block.placeholder, 'aria-invalid': block.error ? 'true' : undefined, 'aria-label': block.label, 'aria-required': block.required ? 'true' : undefined,
+          maxlength: block.maxLength, 'data-live': block.live, 'data-rev': block.revision });
         input.value = block.value;
-        return el('label', 'field' + (block.error ? ' invalid' : ''), [el('span', 'label', block.label), input, block.help ? el('span', 'help', block.help) : null,
+        return el('label', 'field' + (block.compact ? ' compact' : '') + (block.error ? ' invalid' : ''), [el('span', 'label', block.required ? block.label + ' *' : block.label), input, block.help ? el('span', 'help', block.help) : null,
           block.error ? el('span', 'error', '✖ ' + block.error, { role: 'alert' }) : null], { 'data-key': 'f:' + block.id });
       }
       case 'facts': return el('dl', 'facts', block.rows.map(function (row, index) { return el('div', 'fact' + tone(row.tone), [el('dt', '', row.label), el('dd', '', (TONE_MARK[row.tone] ? TONE_MARK[row.tone] + ' ' : '') + row.value)], { 'data-key': 'r:' + index }); }));
@@ -131,6 +148,27 @@
       case 'tree': return tree(block);
       case 'code': return el('div', 'code', [block.title ? el('h3', '', block.title) : null, el('pre', '', block.text, { tabindex: '0' })]);
       case 'group': return group(block);
+      case 'items': return el('ul', 'items', block.items.map(function (item) {
+        var bar = null;
+        if (item.progress !== undefined) { bar = el('progress', '', null, { max: 100, value: item.progress, 'aria-label': 'Fortschritt' }); }
+        var text = [el('strong', '', item.title), item.meta ? el('span', 'hint', item.meta) : null];
+        return el('li', 'item' + (item.open ? ' clickable' : ''), [
+          item.open ? el('button', 'item-main', text, { type: 'button', 'data-action': item.open }) : el('div', 'item-main', text),
+          el('div', 'item-side', [bar, item.progress !== undefined ? el('span', 'hint', item.progress + ' %') : null, item.badge ? el('span', 'badge' + tone(item.tone), item.badge) : null].concat(
+            item.actions.map(function (action) { return el('button', 'btn small', action.label, { type: 'button', 'data-action': action.id, 'aria-label': action.label + ': ' + item.title }); })))
+        ], { 'data-key': 'it:' + item.title });
+      }));
+      case 'rows': return el('div', 'tlist', [
+        el('div', 'tlist-head', block.columns.map(function (column) { return el('span', '', column); }), { 'aria-hidden': 'true' }),
+        el('ul', '', block.rows.map(function (row) {
+          var cells = row.cells.map(function (value, index) {
+            return el('span', 'tlist-cell', [el('span', 'cell-label', block.columns[index + 1] + ': '),
+              value.progress !== undefined ? el('progress', '', null, { max: 100, value: value.progress, 'aria-hidden': 'true' }) : null,
+              el('span', value.tone ? 'badge' + tone(value.tone) : '', value.text)]);
+          });
+          return el('li', '', el('button', 'tlist-row', [el('strong', 'tlist-title', row.title)].concat(cells), { type: 'button', 'data-action': row.open }), { 'data-key': 'rw:' + row.open });
+        }))
+      ]);
       case 'cards': return el('div', 'cards', block.cards.map(function (card) {
         return el('button', 'card-btn' + tone(card.tone) + (card.primary ? ' primary' : ''), [icon(card.icon),
           el('span', 'card-text', [el('strong', '', card.title), el('span', 'hint', card.disabled && card.reason ? card.reason : card.text)]), card.badge ? el('span', 'badge' + tone(card.tone), card.badge) : null],
@@ -153,7 +191,7 @@
     }
     var main = el('main', 'main', [el('header', 'head', [model.icon ? icon(model.icon) : null, el('div', '', [el('h1', '', model.title), model.subtitle ? el('p', 'sub', model.subtitle) : null])]),
       el('div', 'blocks', model.blocks.map(renderBlock)),
-      model.actions.length ? el('div', 'actions', model.actions.map(function (action) {
+      model.actions.length ? el('div', 'actions' + (model.stickyActions ? ' sticky' : ''), model.actions.map(function (action) {
         return el('button', 'btn' + (action.kind === 'primary' ? ' primary' : ''), [action.icon ? icon(action.icon) : null, action.label],
           { type: 'button', 'data-action': action.id, disabled: action.disabled, title: action.disabled && action.reason ? action.reason : undefined, 'data-key': 'a:' + action.id });
       }).concat(model.actions.some(function (a) { return a.disabled && a.reason; }) ? [el('p', 'reason', model.actions.filter(function (a) { return a.disabled && a.reason; })[0].reason)] : [])) : null,
@@ -176,25 +214,39 @@
     while (parent.childNodes.length > kids.length) parent.removeChild(parent.lastChild);
   }
   function sync(from, to) {
+    var replaceValue = from.nodeType === 1 && from.getAttribute('data-rev') !== to.getAttribute('data-rev');
     if (from.nodeType !== 1) { if (from.nodeValue !== to.nodeValue) from.nodeValue = to.nodeValue; return; }
     var keep = {};
     [].slice.call(to.attributes).forEach(function (attr) { keep[attr.name] = true; if (from.getAttribute(attr.name) !== attr.value) from.setAttribute(attr.name, attr.value); });
-    [].slice.call(from.attributes).forEach(function (attr) { if (!keep[attr.name]) from.removeAttribute(attr.name); });
+    // "style" holds the grown height of a text area; only the client sets it.
+    [].slice.call(from.attributes).forEach(function (attr) { if (!keep[attr.name] && attr.name !== 'style') from.removeAttribute(attr.name); });
     var name = from.nodeName;
     if (name === 'INPUT' && (from.type === 'checkbox' || from.type === 'radio')) from.checked = to.checked;
-    else if ((name === 'INPUT' || name === 'TEXTAREA') && from !== document.activeElement && from.value !== to.value) from.value = to.value;
-    if (name === 'svg' || name === 'path') return;
+    else if ((name === 'INPUT' || name === 'TEXTAREA') && (replaceValue || from !== document.activeElement) && from.value !== to.value) from.value = to.value;
+    if (name === 'svg' || name === 'path' || name === 'TEXTAREA') return;
     morph(from, to);
+    if (name === 'SELECT' && from.getAttribute('data-value') !== null) from.value = from.getAttribute('data-value');
   }
+  function grow(area) {
+    area.style.height = 'auto';
+    area.style.height = (area.scrollHeight + 2) + 'px';
+  }
+  function growAll() { [].slice.call(app.querySelectorAll('textarea')).forEach(function (area) { if (area.offsetParent) grow(area); }); }
   function show(model) {
     page = model;
     document.title = model.title;
     var next = el('div', '', [render(model)], { id: 'app' });
     morph(app, next);
+    growAll();
   }
 
   /* ---------- input ---------- */
-  function send(message) { message.session = session; vscode.postMessage(message); }
+  function send(message) {
+    // Text pasted from office programs carries control characters; a vertical tab or page break means a new line there.
+    if (typeof message.value === 'string') message.value = message.value.replace(/[\x0b\x0c]/g, '\n').replace(/[\x00-\x08\x0e-\x1f]/g, '');
+    message.session = session;
+    vscode.postMessage(message);
+  }
   function closest(node, selector) { while (node && node !== app) { if (node.matches && node.matches(selector)) return node; node = node.parentNode; } return null; }
   app.addEventListener('click', function (event) {
     var treeButton = closest(event.target, '[data-tree]');
@@ -215,13 +267,32 @@
       : boxes.filter(function (box) { return box.checked; }).map(function (box) { return box.value; });
     send({ type: 'set', id: groupId, value: values });
   });
+  app.addEventListener('input', function (event) {
+    var target = event.target;
+    if (target.tagName === 'TEXTAREA') grow(target);
+    if (!target.hasAttribute('data-live')) return;
+    var id = target.getAttribute('data-field');
+    clearTimeout(timers[id]);
+    timers[id] = setTimeout(function () { send({ type: 'set', id: id, value: target.value }); }, 250);
+  });
   app.addEventListener('keydown', function (event) {
+    // Ctrl/Cmd+Enter runs the primary action with what is typed right now.
+    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+      var primary = app.querySelector('.actions .btn.primary');
+      if (!primary || primary.disabled) return;
+      event.preventDefault();
+      var field = event.target.getAttribute && event.target.getAttribute('data-field');
+      if (field) { clearTimeout(timers[field]); send({ type: 'set', id: field, value: event.target.value }); }
+      send({ type: 'action', id: primary.getAttribute('data-action') });
+      return;
+    }
     if (event.key === 'Enter' && event.target.tagName === 'INPUT' && event.target.hasAttribute('data-field')) { event.preventDefault(); event.target.blur(); }
   });
   app.addEventListener('toggle', function (event) {
     var key = event.target.getAttribute && event.target.getAttribute('data-key');
-    if (key && key.indexOf('g:') === 0) groupOpen[key] = event.target.open;
+    if (key && key.indexOf('g:') === 0) { groupOpen[key] = event.target.open; if (event.target.open) growAll(); }
   }, true);
+  window.addEventListener('resize', growAll);
   window.addEventListener('message', function (event) {
     var message = event.data;
     if (message && message.type === 'page' && message.page) show(message.page);

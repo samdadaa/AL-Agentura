@@ -4,7 +4,7 @@
 
 # AL Agentura
 
-![Version](https://img.shields.io/badge/version-2.0.0-0A9E91?style=flat-square)
+![Version](https://img.shields.io/badge/version-2.0.1-0A9E91?style=flat-square)
 ![VS Code](https://img.shields.io/badge/VS%20Code-%E2%89%A5%201.90-007ACC?style=flat-square)
 ![Business Central](https://img.shields.io/badge/Dynamics%20365-Business%20Central-1D2470?style=flat-square)
 ![Offline](https://img.shields.io/badge/Betrieb-lokal%20%C2%B7%20offline-4B46F5?style=flat-square)
@@ -13,7 +13,7 @@
 
 **Ein AL-Projekt so vorbereiten, dass Sie und Ihr Coding-Agent sofort arbeiten können: Struktur, Regeln, ticketbezogener Kontext und reproduzierbare Prüfungen, für Microsoft Dynamics 365 Business Central**
 
-**Version 2.0.0** · Deutsch · VS Code ab 1.90 · Windows, macOS, Linux (Windows und Linux nicht automatisiert geprüft)
+**Version 2.0.1** · Deutsch · VS Code ab 1.90 · Windows, macOS, Linux
 
 </div>
 
@@ -67,6 +67,12 @@ Aufnahmen aus dem Extension Development Host: Seitenleiste „AL Agentura“, Pr
 
 ![Bedienung von AL Agentura in VS Code: Seitenleiste, Schritte, Vorschau, Ergebnis, Kontextpaket](https://github.com/samdadaa/al-agentura/raw/HEAD/assets/screenshots/anleitung.png)
 
+### Ticketverwaltung
+
+Ein Ticket anlegen, die Details ansehen, die erzeugte `TODO.md` öffnen und die Liste nach Status und Priorität filtern. Auch diese Bilder wechseln automatisch.
+
+![Ticketverwaltung: neues Ticket, Detailansicht, TODO.md, Ticketliste mit Filtern](https://github.com/samdadaa/al-agentura/raw/HEAD/assets/screenshots/anleitung-tickets.png)
+
 ---
 
 ## 4. Schnellstart
@@ -102,7 +108,36 @@ Klicken Sie in der Activity Bar auf das **AL-Symbol** (oder in der Titelleiste d
 
 ### Schritt 4: Ticket schreiben und Agent starten
 
-Ticket in `TODO.md` schreiben, **Kontextpaket** erzeugen und dem Agenten übergeben. Details in [Abschnitt 7](#7-mit-einem-coding-agenten-arbeiten).
+Seitenleiste → **New Ticket**: Titel und Anforderungen eingeben → **Create Ticket**. Danach **Kontextpaket** erzeugen und dem Agenten übergeben. Details in [Abschnitt 7](#7-mit-einem-coding-agenten-arbeiten).
+
+#### Ticketverwaltung
+
+**Felder.** Pflicht sind Titel und mindestens eine Anforderung. Optional: Ausgangssituation, Akzeptanzkriterien, Abhängigkeiten. Priorität (Vorgabe Normal) ist wählbar.
+
+**Automatisch erzeugt:** Ticketnummer, Status *Open*, Erstellungs- und Änderungsdatum, Testcheckliste (angepasst an AL-Projekt, Test-App, ControlAddIn, Harness) und Abnahmecheckliste. Jede nicht leere Zeile wird eine offene Checkbox; eingefügte Aufzählungszeichen und Checkboxen werden entfernt. Leere Abschnitte entfallen. Nichts wird fachlich ergänzt, keine KI, kein Netzwerk.
+
+**Nummerierungsmodi** (im Formular wählbar, je Projekt gemerkt):
+
+| Modus | Verhalten |
+| --- | --- |
+| *Local / Automatic* | Höchste Nummer des Präfixes in der Ticketdatei + 1; führende Nullen wie vorhanden, Lücken bleiben |
+| *External / Manual* | Nummer aus Azure DevOps o. ä.: `4821` → `AL-4821`; eine vollständige Nummer bleibt unverändert |
+
+Präfix: Einstellung `alAgentura.tickets.prefix`, sonst `affix` aus `al-agentura.json`, sonst das Präfix vorhandener Tickets, sonst `AL`.
+
+**Datei.** AL Agentura findet alle `TODO*.md` im geöffneten Ordner und seinen Unterordnern (Monorepo mit einer Liste je Projekt); Abhängigkeiten, Ausgabe- und versteckte Ordner sowie Verknüpfungen werden übergangen. Unter *Ordner* und *Ticketdatei* wählen Sie die Liste; ein Projekt mit `app.json` ohne Liste wird mit angeboten. Vorgabe ist die `TODO.md` im geöffneten Ordner, sonst die erste gefundene; `alAgentura.tickets.file` legt eine andere fest. Neue Tickets werden angehängt, Vorhandenes bleibt Byte für Byte erhalten. Status-, Prioritäts- und Datumsschreibweise richten sich nach der Datei (z. B. *Offen*, *P1*).
+
+**Übersicht.** Suche, Filter nach Status und Priorität, Fortschritt (nur Checkboxen unter *Anforderungen*). Vollständig abgehakt heißt nicht *Done*.
+
+**Liste.** Spalten Status, Priorität, Fortschritt, *Erstellt am*, *Bearbeitet am*. Gefiltert wird nach Text, Status, Priorität und Datumsbereich (Kalender). Tickets ohne Datum erscheinen bei aktivem Datumsfilter nicht; die Anzahl wird genannt.
+
+**Format für Agenten.** Erkannt wird nur `## Präfix-Nummer — Titel` (zwei Rauten); Abschnitte beginnen mit `###`. Neue Ticketdateien erklären das oben in einem Kommentar, erzeugte `AGENTS.md` enthalten den Abschnitt, und *Ticketformat für Agenten* hängt ihn nach Vorschau an eine vorhandene `AGENTS.md` an. Ältere Einträge in anderer Form bleiben unverändert.
+
+**Details.** Ein Klick auf ein Ticket zeigt alle Abschnitte. Status und Priorität (feste Auswahlfelder) und jede Checkbox werden beim Anklicken sofort gespeichert. Von dort: *Bearbeiten* oder *In Datei öffnen*.
+
+**Synchronisierung.** Die Datei ist die einzige Datenquelle. Änderungen von Agenten, Git oder dem Editor erscheinen ohne Zutun in Liste, Details und offenem Formular. Im Formular bleiben Ihre Eingaben erhalten; unberührte Felder und abgehakte Punkte werden übernommen. Haben beide dasselbe Feld geändert, zeigt AL Agentura den Stand der Datei und überschreibt ihn nur auf *Meine Angaben speichern*. Nicht gespeicherte Eingaben bleiben beim Wechsel der Ansicht erhalten, aber nicht über das Schließen von VS Code hinaus.
+
+**Grenzen.** Bei ungespeicherten Änderungen im Editor wird nicht geschrieben. Abschnitte, die das Formular nicht verlustfrei darstellen kann (z. B. verschachtelte Checklisten), bearbeiten Sie direkt in der Datei. Lokale Nummern sind nur innerhalb einer Datei eindeutig: Bei paralleler Arbeit auf mehreren Branches die externe Nummer verwenden; Doppelte nach einem Merge werden gemeldet, nie umnummeriert.
 
 ### Befehle
 
@@ -115,6 +150,8 @@ Alle Aufgaben stehen als Karten in der Seitenleiste. Über die Befehlspalette (`
 | **AL Agent: Check Readiness** | Was fehlt bis zur Entwicklung? |
 | **AL Agent: Improve Project** | Fähigkeiten, Module oder Agent-Adapter nachrüsten |
 | **AL Agent: Create Context Package** | Kontext oder Kurz-Prompt für ein oder mehrere Tickets |
+| **AL Agent: New Ticket** | Neues Ticket in einem Formular anlegen |
+| **AL Agent: Ticket Management** | Tickets suchen, bearbeiten, Fortschritt sehen |
 | **AL Agent: Check Context Drift** | Veraltete Dokumentation erkennen und nach Bestätigung aktualisieren |
 | **AL Agent: Run Quality Gates** | Prüfungen ausführen (nur vertrauenswürdige Ordner) |
 
@@ -241,6 +278,9 @@ Seitenleiste → **Projekt verbessern**: Befund lesen → Fähigkeiten wählen �
 | Einstellung | Standard | Wirkung |
 |---|---|---|
 | `alAgentura.context.budgetCharacters` | 60000 | Zeichenbudget für Kontextpakete; Pflichtregeln werden nie gekürzt, bei Überschreitung wird gewarnt |
+| `alAgentura.tickets.file` | `TODO.md` | Feste Ticketdatei relativ zum geöffneten Ordner |
+| `alAgentura.tickets.prefix` | leer | Präfix neuer Ticketnummern |
+| `alAgentura.tickets.numbering` | `local` | Vorgabe der Nummerierung: `local` oder `external` |
 | `alAgentura.context.watchDrift` | an | Veraltete Dokumentation im Hintergrund erkennen und in der Statusleiste anzeigen; es wird nichts geändert |
 
 ---
@@ -293,6 +333,7 @@ Fehler und Vorschläge: [GitHub Issues](https://github.com/samdadaa/al-agentura/
 | Konzept und Nicht-Ziele | [KONZEPT.md](https://github.com/samdadaa/al-agentura/blob/HEAD/KONZEPT.md) |
 | Aufgaben und Status (V2) | [TODO2.md](https://github.com/samdadaa/al-agentura/blob/HEAD/TODO2.md), [Nachbesserung](https://github.com/samdadaa/al-agentura/blob/HEAD/TODO2_FIX.md) |
 | Oberfläche | [TODO_UI.md](https://github.com/samdadaa/al-agentura/blob/HEAD/TODO_UI.md), [docs/modules/UI.md](https://github.com/samdadaa/al-agentura/blob/HEAD/docs/modules/UI.md), [ADR 0009](https://github.com/samdadaa/al-agentura/blob/HEAD/docs/architecture/adr/0009-cockpit-ui.md) |
+| Ticketverwaltung | [docs/modules/Tickets.md](https://github.com/samdadaa/al-agentura/blob/HEAD/docs/modules/Tickets.md), [ADR 0010](https://github.com/samdadaa/al-agentura/blob/HEAD/docs/architecture/adr/0010-ticket-management.md) |
 | V1-Historie | [TODO.md](https://github.com/samdadaa/al-agentura/blob/HEAD/TODO.md) |
 | Entwicklerhandbuch | [GETTING_STARTED.md](https://github.com/samdadaa/al-agentura/blob/HEAD/GETTING_STARTED.md) |
 | Arbeitsvertrag für Coding-Agenten | [AGENTS.md](https://github.com/samdadaa/al-agentura/blob/HEAD/AGENTS.md) |
