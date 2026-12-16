@@ -11,7 +11,8 @@ const {pipeline}=require('node:stream/promises');
   const target=platform==='darwin'?`darwin-${arch}`:platform==='win32'?`win32-${arch}-archive`:`linux-${arch}`;
   const dir=path.resolve('artifacts','vscode',`${target}-${version}`);fs.mkdirSync(dir,{recursive:true});
   const archive=path.join(dir,platform==='win32'?'download.zip':'download.tgz');
-  const response=await fetch(`https://update.code.visualstudio.com/${version}/${target}/stable`);
+  // The update service names the newest stable build "latest"; "stable" answers 404.
+  const response=await fetch(`https://update.code.visualstudio.com/${version==='stable'?'latest':version}/${target}/stable`);
   if(!response.ok||!response.body||!response.url.startsWith('https://')) throw new Error('VS Code download failed');
   await pipeline(Readable.fromWeb(response.body),fs.createWriteStream(archive));
   const extracted=spawnSync('tar',[platform==='win32'?'-xf':'-xzf',archive,'-C',dir],{stdio:'inherit'});

@@ -17,7 +17,8 @@ const winCli = process.platform==='win32' && /\.exe$/i.test(executable) ? path.j
 const suite = process.env.AL_EXTENSION_HOST_SUITE || 'all';
 const report = path.join(temporary, 'result.json');
 const common = ['--user-data-dir', path.join(temporary, 'user'), '--extensions-dir', path.join(temporary, 'extensions')];
-const sandbox = process.platform === 'linux' && process.getuid?.() === 0 ? ['--no-sandbox'] : [];
+// Electron's sandbox cannot start as root or on hosted Linux runners, which restrict unprivileged user namespaces.
+const sandbox = process.platform === 'linux' && (process.getuid?.() === 0 || process.env.CI) ? ['--no-sandbox'] : [];
 function run(args) {
   const result = spawnSync(executable, [...(winCli ? [winCli] : []), ...sandbox, ...args], { stdio: 'inherit', timeout: 180000, env: {
     ...process.env, ...(winCli ? {ELECTRON_RUN_AS_NODE:'1'} : {}), AL_EXTENSION_HOST_REPORT: report,
