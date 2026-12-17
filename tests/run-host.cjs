@@ -13,15 +13,25 @@ const winCode = process.platform==='win32' ? [
   path.join(process.env.ProgramFiles || '', 'Microsoft VS Code','Code.exe')
 ].find(fs.existsSync) : undefined;
 const executable = process.env.VSCODE_EXECUTABLE || winCode || (process.platform === 'darwin' && fs.existsSync(macCode) ? macCode : 'code');
-const winCli = process.platform==='win32' && /\.exe$/i.test(executable) ? path.join(path.dirname(executable),'resources','app','out','cli.js') : undefined;
+// Windows packages may keep "resources" in a subfolder named after the build.
+const winCli = process.platform==='win32' && /\.exe$/i.test(executable)
+  ? ['', ...fs.readdirSync(path.dirname(executable))].map(folder=>path.join(path.dirname(executable),folder,'resources','app','out','cli.js')).find(fs.existsSync)
+  : undefined;
+// Tests start the application itself; the command line script only installs. On a hosted Mac "bin/code" never returned.
+const macApp = process.platform==='darwin' && /Contents[\\/]Resources[\\/]app[\\/]bin[\\/]code$/.test(executable) && process.env.CI
+  ? ['Code','Electron'].map(name=>path.resolve(executable,'../../../..','MacOS',name)).find(fs.existsSync)
+  : undefined;
 const suite = process.env.AL_EXTENSION_HOST_SUITE || 'all';
 const report = path.join(temporary, 'result.json');
 const common = ['--user-data-dir', path.join(temporary, 'user'), '--extensions-dir', path.join(temporary, 'extensions')];
 // Electron's sandbox cannot start as root or on hosted Linux runners, which restrict unprivileged user namespaces.
 const sandbox = process.platform === 'linux' && (process.getuid?.() === 0 || process.env.CI) ? ['--no-sandbox'] : [];
-function run(args) {
-  const result = spawnSync(executable, [...(winCli ? [winCli] : []), ...sandbox, ...args], { stdio: 'inherit', timeout: 180000, env: {
-    ...process.env, ...(winCli ? {ELECTRON_RUN_AS_NODE:'1'} : {}), AL_EXTENSION_HOST_REPORT: report,
+function run(args, install = false) {
+  const script = install && winCli ? [winCli] : [];
+  const environment = { ...process.env };
+  delete environment.ELECTRON_RUN_AS_NODE;
+  const result = spawnSync(install ? executable : macApp || executable, [...script, ...sandbox, ...args], { stdio: 'inherit', timeout: 180000, env: {
+    ...environment, ...(script.length ? {ELECTRON_RUN_AS_NODE:'1'} : {}), AL_EXTENSION_HOST_REPORT: report,
     AL_INSTALLED_TEST_ENTRY: installedEntry || '',
     AL_EXPECT_INSTALLED: suite === 'installed' ? path.join(temporary, 'extensions') : ''
   } });
@@ -52,7 +62,7 @@ try {
     const vsix = path.resolve(process.env.AL_EXTENSION_VSIX || path.join(root, `${manifest.name}-${manifest.version}.vsix`));
     if (!fs.existsSync(vsix)) throw new Error('VSIX fehlt; zuerst npm run package ausführen.');
     vsixSha256 = require('node:crypto').createHash('sha256').update(fs.readFileSync(vsix)).digest('hex');
-    run([...common, '--install-extension', vsix, '--force']);
+    run([...common, '--install-extension', vsix, '--force'], true);
     const installedRoot = fs.readdirSync(path.join(temporary,'extensions')).map(name=>path.join(temporary,'extensions',name)).find(dir=>{
       try { const value=JSON.parse(fs.readFileSync(path.join(dir,'package.json'),'utf8'));
         return value.name===manifest.name && value.publisher.toLowerCase()===manifest.publisher.toLowerCase() && value.version===manifest.version;
