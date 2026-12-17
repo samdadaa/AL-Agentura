@@ -1,0 +1,9 @@
+{
+  "view.overview": "Overview",
+  "config.budgetCharacters": "Character budget for context packages. Required rules are never shortened; you are warned when the budget is exceeded.",
+  "config.ticketFile": "Active ticket file relative to the project folder (Markdown), e.g. TODO2.md. A choice in the panel takes precedence.",
+  "config.ticketPrefix": "Prefix of new ticket numbers. Empty: object prefix from al-agentura.json, otherwise the prefix of existing tickets, otherwise AL.",
+  "config.ticketNumbering": "Default ticket numbering: consecutive (local) or number from an external system (external). A choice in the panel takes precedence.",
+  "config.watchDrift": "Detect outdated generated agent documentation in the background and show it in the status bar. Nothing is changed.",
+  "capabilities.untrustedWorkspaces": "Read-only analysis and local text templates are available in restricted mode; quality gates and other program execution are blocked."
+}

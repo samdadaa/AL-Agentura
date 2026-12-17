@@ -221,3 +221,69 @@ test('A required gate outside the chosen scope stays required and is reported as
     assert.match(text, /Nicht ausgeführte Pflichtprüfungen \(1\): sandbox/);
   } finally { clean(root); }
 });
+
+test('Gates with a rule are not applicable only when the real changes prove it', async () => {
+  const { run, applies } = await load();
+  const { gatesFor } = require('../out/core/quality/gates');
+  const gates = gatesFor(require('./generated.cjs').fixture('addin')).gates;
+  const of = id => gates.find(gate => gate.id === id);
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'al gates ')));
+  const put = (file, text) => { fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true }); fs.writeFileSync(path.join(root, file), text); };
+  // Which gate applies to which kind of change.
+  put('src/T.TableExt.al', 'tableextension 50100 "X" extends Item { }');
+  put('src/P.Page.al', 'page 50101 "Y" { layout { area(Content) { usercontrol(C; W) { } } } }');
+  put('src/Comment.Codeunit.al', 'codeunit 50102 "Z" { } // controladdin');
+  assert.equal(applies(root, of('ui-dialogs'), ['src/T.TableExt.al']), false);
+  assert.equal(applies(root, of('ui-dialogs'), ['src/Comment.Codeunit.al']), false, 'a comment is not a use');
+  assert.equal(applies(root, of('ui-dialogs'), ['src/P.Page.al']), true);
+  assert.equal(applies(root, of('ui-mock'), ['src/scripts/core.js']), true);
+  assert.equal(applies(root, of('ui-dialogs'), ['src/Deleted.Page.al']), true, 'a deleted file cannot be judged');
+  assert.equal(applies(root, of('bc-permissions'), ['src/R.PermissionSet.al']), true);
+  const build = gates.find(gate => gate.id.startsWith('al-build-'));
+  assert.equal(applies(root, build, ['docs/a.md']), false);
+  assert.equal(applies(root, build, ['src/T.TableExt.al']), true);
+  for (const file of ['src/scripts/core.js', 'Resources/logo.png', 'app.json', 'docs/Sample.al', 'harness/run.mjs', 'unbekannt.xyz'])
+    assert.equal(applies(root, build, [file]), true, file);
+  assert.equal(applies(root, build, ['docs/flow.png', 'LICENSE', 'CHANGELOG.md']), false);
+  assert.equal(applies(root, of('bc-permissions'), ['app.json']), true);
+  assert.equal(applies(root, of('ui-theme'), ['docs/screenshot.png']), false);
+  assert.equal(applies(root, of('secrets'), ['docs/a.md']), true, 'a gate without a rule always applies');
+  assert.equal(applies(root, of('ui-dialogs'), []), true);
+  assert.equal(applies(root, of('ui-dialogs'), undefined), true);
+  assert.equal(applies(root, of('ui-dialogs'), ['docs/a.md', 'harness/harness.config.json']), true);
+});
+
+test('Removing a permission from AL is still a rights change', async () => {
+  const { applies } = await load();
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'al removed ')));
+  const git = (...args) => require('node:child_process').execFileSync('git', ['-C', root, '-c', 'user.email=t@t', '-c', 'user.name=t', ...args], { stdio: 'pipe' }).toString().trim();
+  fs.writeFileSync(path.join(root, 'C.al'), 'codeunit 1 A { Permissions = tabledata Item = r; }');
+  git('init', '-q'); git('add', '-A'); git('commit', '-qm', 'base');
+  const base = git('rev-parse', 'HEAD'), gate = { appliesTo: { paths: 'entitlement', content: '\\bpermissions\\b' } };
+  fs.writeFileSync(path.join(root, 'C.al'), 'codeunit 1 A { }');
+  assert.equal(applies(root, gate, ['C.al'], base), true);
+  fs.writeFileSync(path.join(root, 'N.al'), 'codeunit 2 B { }');
+  assert.equal(applies(root, gate, ['N.al'], base), false, 'a new file has no earlier version');
+});
+
+test('--since judges committed, uncommitted and new files; an unknown commit keeps every gate', async () => {
+  const { run } = await load();
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'al since ')));
+  const git = (...args) => require('node:child_process').execFileSync('git', ['-C', root, '-c', 'user.email=t@t', '-c', 'user.name=t', ...args], { stdio: 'pipe' }).toString().trim();
+  const put = (file, text) => { fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true }); fs.writeFileSync(path.join(root, file), text); };
+  put('harness/harness.config.json', JSON.stringify({ schemaVersion: 1, allowedExecutables: [], gates: [
+    { id: 'ui', type: 'manual', required: true, appliesTo: { paths: '\\.js$' } }, { id: 'secrets', type: 'builtin', check: 'secrets', required: true }] }));
+  put('a.md', 'a');
+  git('init', '-q'); git('add', '-A'); git('commit', '-qm', 'base');
+  const base = git('rev-parse', 'HEAD');
+  const status = async since => Object.fromEntries((await run(root, { since })).results.map(result => [result.id, result.status]));
+  put('a.md', 'b');
+  assert.deepEqual(await status(base), { ui: 'not_applicable', secrets: 'pass' });
+  assert.equal((await run(root, { since: base })).status, 'pass');
+  assert.equal((await run(root, {})).status, 'blocked', 'without --since nothing is waived');
+  put('new.js', 'x');
+  assert.equal((await status(base)).ui, 'blocked', 'an untracked file counts');
+  git('add', '-A'); git('commit', '-qm', 'change');
+  assert.equal((await status(base)).ui, 'blocked', 'a committed file counts');
+  for (const since of ['nope', '--output=x', '']) assert.equal((await status(since)).ui, 'blocked', since);
+});

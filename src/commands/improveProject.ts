@@ -14,7 +14,8 @@ import { TemplateValidationError } from '../core/templateValidation';
 import { applyExistingProject, ExistingProjectResult } from '../generation/applyExistingProject';
 import { ExistingProjectPlan } from '../generation/existingProjectPlan';
 import { Logger } from '../logging/logger';
-import { BundledTemplates, loadBundledTemplates } from '../templates/bundled';
+import { BundledTemplates } from '../templates/bundled';
+import { projectTemplates } from '../workspace/projectLanguage';
 import { presentExistingProjectResult } from '../ui/existingProjectPreview';
 import { Cockpit, Flow, FlowContext } from '../ui/cockpit/panel';
 import { openSuggestion } from '../ui/suggestions';
@@ -26,6 +27,7 @@ import { commaList } from '../core/ui/specEdit';
 import { readProjectText } from '../workspace/readText';
 import { resolveWorkspaceRoot } from '../workspace/resolveWorkspace';
 import { runCommand } from './runCommand';
+import { L } from '../core/locale';
 
 export const IMPROVE_PROJECT_COMMAND = 'alAgentura.improveProject';
 type UpgradePlan = ExistingProjectPlan & { readonly suggestions: UpgradeDraft['suggestions'] };
@@ -33,8 +35,8 @@ type UpgradePlan = ExistingProjectPlan & { readonly suggestions: UpgradeDraft['s
 export async function prepareUpgrade(root: vscode.Uri, bundle: BundledTemplates, features: readonly Feature[], modules: readonly string[],
   adapters: readonly Adapter['id'][]): Promise<UpgradePlan> {
   const project = await indexProject(root, bundle);
-  if (!project.context.scanComplete) throw new TemplateValidationError('input', 'Analyse unvollständig; keine Ergänzung.');
-  const spec = project.spec ?? observedSpec(project.context.appJson?.name ?? root.path.split('/').filter(Boolean).at(-1) ?? 'Projekt', project.index);
+  if (!project.context.scanComplete) throw new TemplateValidationError('input', L('Analyse unvollständig; keine Ergänzung.', 'Analysis incomplete; nothing added.'));
+  const spec = project.spec ?? { ...observedSpec(project.context.appJson?.name ?? root.path.split('/').filter(Boolean).at(-1) ?? L('Projekt', 'Project'), project.index), language: bundle.architecture.language };
   const existing: Record<string, string> = {};
   const upgrade = { features, modules, adapters, hasAddIn: project.index.addIns.length > 0 };
   // Read exactly the existing files a plan could touch, to offer honest comparisons.
@@ -89,14 +91,14 @@ class ImproveFlow implements Flow {
   render(): Page { const page = improvePage(this.state, this.env); return this.working ? { ...page, busy: this.working } : page; }
 
   private async computePlan(): Promise<void> {
-    this.working = 'Vorschau wird berechnet …';
+    this.working = L('Vorschau wird berechnet …', 'Calculating preview …');
     this.context.refresh();
     try {
       const plan = await prepareUpgrade(this.deps.root, this.deps.bundle, this.state.features, commaList(this.state.modules), this.state.adapters);
       this.plan = plan;
       const tree = buildPreviewTree(plan);
-      const blocked = tree.counts.conflict ? 'Konflikte im Plan: keine Änderungen möglich. Betroffene Pfade zuerst prüfen.' : undefined;
-      const view: PlanView = { tree, openIssues: plan.openIssues, ...(blocked ? { blocked } : !tree.counts.create ? { info: 'Keine fehlenden Einträge: nichts anzulegen.' } : {}) };
+      const blocked = tree.counts.conflict ? L('Konflikte im Plan: keine Änderungen möglich. Betroffene Pfade zuerst prüfen.', 'Conflicts in the plan: no changes possible. Check the affected paths first.') : undefined;
+      const view: PlanView = { tree, openIssues: plan.openIssues, ...(blocked ? { blocked } : !tree.counts.create ? { info: L('Keine fehlenden Einträge: nichts anzulegen.', 'No missing entries: nothing to create.') } : {}) };
       this.env = { ...this.env, plan: view };
     } catch (error: unknown) {
       if (!(error instanceof TemplateValidationError)) throw error;
@@ -130,7 +132,7 @@ class ImproveFlow implements Flow {
     const plan = this.plan;
     if (!plan) return;
     this.applying = true;
-    this.working = 'Fehlende Dateien werden angelegt …';
+    this.working = L('Fehlende Dateien werden angelegt …', 'Creating missing files …');
     this.context.refresh();
     let result: ExistingProjectResult;
     try {
@@ -138,7 +140,7 @@ class ImproveFlow implements Flow {
       // The plan that was shown is the one that is confirmed; a changed project makes this run stale instead of writing.
       result = await applyExistingProject(plan, true, () => prepareUpgrade(root, bundle, this.state.features, commaList(this.state.modules), this.state.adapters));
     } finally { this.applying = false; this.working = undefined; }
-    this.deps.logger.info(`Projekt verbessern: ${result.status}.`);
+    this.deps.logger.info(L(`Projekt verbessern: ${result.status}.`, `Improve project: ${result.status}.`));
     const view: ResultView = { status: result.status, created: result.createdPaths.length, skipped: result.skippedPaths.length, openIssues: result.openIssues,
       ...(result.message ? { message: result.message } : {}), ...(result.failedPath ? { failedPath: result.failedPath } : {}) };
     const spec = plan.suggestions.find(item => item.path === SPEC_FILE);
@@ -158,14 +160,14 @@ class ImproveFlow implements Flow {
     if (!content) return;
     const before = await readProjectText(root, SPEC_FILE);
     if (before === undefined) return;
-    const result = await applyDocumentUpdates(root, [{ path: SPEC_FILE, state: 'stale', action: 'replace', reason: 'Neue Fähigkeiten oder Module.', before, after: content }], new Date().toISOString());
+    const result = await applyDocumentUpdates(root, [{ path: SPEC_FILE, state: 'stale', action: 'replace', reason: L('Neue Fähigkeiten oder Module.', 'New capabilities or modules.'), before, after: content }], new Date().toISOString());
     if (!result.written.length) return;
     this.specContent = undefined;
     this.env = { ...this.env, specProposal: 'applied' };
     this.context.refresh();
     const project = await indexProject(root, bundle);
     // The documents that follow the specification are chosen one by one on the context-check page.
-    await openDrift(this.deps.cockpit, { root, bundle, project, state: this.deps.state, logger }, `${SPEC_FILE} ist aktualisiert. Wählen Sie, welche Dokumente nachziehen.`);
+    await openDrift(this.deps.cockpit, { root, bundle, project, state: this.deps.state, logger }, L(`${SPEC_FILE} ist aktualisiert. Wählen Sie, welche Dokumente nachziehen.`, `${SPEC_FILE} is updated. Choose which documents should follow.`));
   }
 
   dispose(): void { this.closed = true; this.settle(this.outcome); }
@@ -177,18 +179,18 @@ export function registerImproveProjectCommand(extensionUri: vscode.Uri, state: v
     await runCommand(logger, async () => {
       const root = await resolveWorkspaceRoot();
       if (!root) return;
-      const bundle = await loadBundledTemplates(extensionUri);
+      const bundle = await projectTemplates(extensionUri, root);
       const project = await indexProject(root, bundle);
       let current: ArchitectureSpec;
-      try { current = project.spec ?? observedSpec(safeName(project.context.appJson?.name ?? 'Projekt'), project.index); }
+      try { current = project.spec ?? observedSpec(safeName(project.context.appJson?.name ?? L('Projekt', 'Project')), project.index); }
       catch (error: unknown) {
         if (!(error instanceof TemplateValidationError)) throw error;
-        void vscode.window.showWarningMessage(`AL Agentura: Bestand nicht eindeutig abbildbar; nichts angelegt. ${error.message}`);
+        void vscode.window.showWarningMessage(L(`AL Agentura: Bestand nicht eindeutig abbildbar; nichts angelegt. ${error.message}`, `AL Agentura: The existing project cannot be mapped unambiguously; nothing created. ${error.message}`));
         return;
       }
       const findings = await assess(extensionUri, root, bundle, project, current);
       flow = cockpit.open(context => new ImproveFlow(context, { root, bundle, state, logger, cockpit }, current, findings));
-    }, 'Projekt verbessern');
+    }, L('Projekt verbessern', 'Improve project'));
     return flow?.done;
   });
 }

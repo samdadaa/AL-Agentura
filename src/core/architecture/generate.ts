@@ -5,21 +5,32 @@ import { gatesFor } from '../quality/gates';
 import { agentDocuments } from './documents';
 import { appJsonFiles, ArchitectureLayout, joinPath, mainApp, PlannedFile, specDirectories } from './planner';
 import { ArchitectureSpec, serializeSpec, SPEC_FILE } from './spec';
+import { L, language, Language, withLanguage } from '../locale';
+import { markRunner } from '../quality/harnessUpdate';
 
 export interface ArchitectureTemplates {
   readonly version: string;
   readonly files: Readonly<Record<string, string>>;
+  /** Language these templates were loaded in; documents are generated in it. */
+  readonly language?: Language;
 }
 export const TEMPLATE_FILES = ['controladdin/CONTROLADDIN_STANDARD.md', 'controladdin/BRIDGE.md', 'controladdin/addin.al', 'controladdin/addin-small.al',
   'controladdin/core.js', 'controladdin/ui.js', 'controladdin/startup.js', 'controladdin/startup-small.js', 'controladdin/workspace.css',
   'controladdin/page.al', 'controladdin/handler.al', 'controladdin/permissionset.al',
   'harness/run.mjs', 'harness/README.md', 'harness/core.test.mjs', 'harness/dom.mjs', 'harness/ui.test.mjs', 'harness/css.test.mjs', 'harness/quality.yml',
   ...GUIDELINE_IDS.map(id => `al-guidelines/${id}`)] as const;
-/** Shipped outside the v2 folder. */
-export const templateSegments = (id: string) => (id.startsWith('al-guidelines/') ? id : `v2/${id}`).split('/');
+/** Templates with German wording have an English copy under resources/templates/en; code-only files are shared. */
+const ENGLISH = new Set(['controladdin/CONTROLADDIN_STANDARD.md', 'controladdin/BRIDGE.md', 'controladdin/core.js', 'controladdin/ui.js', 'controladdin/startup.js',
+  'harness/README.md', 'harness/ui.test.mjs', 'harness/quality.yml']);
+/** Guidelines are shipped outside the v2 folder. */
+export const templateSegments = (id: string, spoken: Language = language()) => [
+  ...(spoken === 'en' && (id.startsWith('al-guidelines/') || ENGLISH.has(id)) ? ['en'] : []),
+  ...(id.startsWith('al-guidelines/') ? id : `v2/${id}`).split('/')];
+
+const speaking = <T>(templates: ArchitectureTemplates, run: () => T): T => withLanguage(templates.language ?? language(), run);
 
 export function guidelineFiles(templates: ArchitectureTemplates): readonly PlannedFile[] {
-  return GUIDELINE_IDS.map(id => ({ path: guidelinePath(id), content: marked(render(templates, `al-guidelines/${id}`)) }));
+  return speaking(templates, () => GUIDELINE_IDS.map(id => ({ path: guidelinePath(id), content: marked(render(templates, `al-guidelines/${id}`)) })));
 }
 
 /** Analyzer profile per distribution; PerTenant and AppSource are mutually exclusive. */
@@ -51,22 +62,28 @@ function inNamespace(app: ArchitectureSpec['apps'][number], source: string): str
 
 function render(templates: ArchitectureTemplates, id: string, values: Readonly<Record<string, string>> = {}): string {
   const source = templates.files[id];
-  if (!source) throw new Error(`Vorlage fehlt: ${id}`);
-  return source.replace(/\{\{([A-Z_]+)\}\}/g, (match, name: string) => {
-    if (!Object.hasOwn(values, name)) throw new Error(`Unbekannter Platzhalter ${match} in ${id}`);
+  if (!source) throw new Error(L(`Vorlage fehlt: ${id}`, `Template missing: ${id}`));
+  // The runner carries both languages; a project keeps the one it was set up in.
+  const localized = id === 'harness/run.mjs' ? source.replace("const DEFAULT_LANGUAGE = 'de';", `const DEFAULT_LANGUAGE = '${language()}';`) : source;
+  return localized.replace(/\{\{([A-Z_]+)\}\}/g, (match, name: string) => {
+    if (!Object.hasOwn(values, name)) throw new Error(L(`Unbekannter Platzhalter ${match} in ${id}`, `Unknown placeholder ${match} in ${id}`));
     return values[name];
   });
 }
 
 /** Spec → folders and files. One authoritative source for structure, docs, gates and app.json. */
 export function composeArchitecture(spec: ArchitectureSpec, templates: ArchitectureTemplates, gitignore: string): ArchitectureLayout {
+  return speaking(templates, () => compose(spec, templates, gitignore));
+}
+
+function compose(spec: ArchitectureSpec, templates: ArchitectureTemplates, gitignore: string): ArchitectureLayout {
   const files: PlannedFile[] = [];
   const add = (path: string, content: string) => files.push({ path, content });
   const has = (feature: ArchitectureSpec['features'][number]) => spec.features.includes(feature);
   const main = mainApp(spec);
 
   add(SPEC_FILE, serializeSpec(spec));
-  add('.gitignore', has('harness') ? `${gitignore.replace(/\n?$/, '\n')}\n# Harness-Nachweise und Build-Ausgabe\nharness/evidence/\n.output/\n` : gitignore);
+  add('.gitignore', has('harness') ? L(`${gitignore.replace(/\n?$/, '\n')}\n# Harness-Nachweise und Build-Ausgabe\nharness/evidence/\n.output/\n`, `${gitignore.replace(/\n?$/, '\n')}\n# Harness evidence and build output\nharness/evidence/\n.output/\n`) : gitignore);
   files.push(...appJsonFiles(spec));
   files.push(...guidelineFiles(templates));
   for (const app of spec.apps) {
@@ -110,9 +127,9 @@ export function composeArchitecture(spec: ArchitectureSpec, templates: Architect
   }
 
   if (has('harness')) {
-    add('harness/run.mjs', render(templates, 'harness/run.mjs'));
+    add('harness/run.mjs', markRunner(render(templates, 'harness/run.mjs')));
     add('harness/harness.config.json', JSON.stringify(gatesFor(spec), null, 2) + '\n');
-    add('harness/README.md', render(templates, 'harness/README.md'));
+    add('harness/README.md', marked(render(templates, 'harness/README.md')));
     if (has('ui-tests') && has('controladdin') && spec.controlAddIn.interactive) {
       const resources = `../../${joinPath(main.path, addInBase)}`;
       add('harness/ui/core.test.mjs', render(templates, 'harness/core.test.mjs', { CORE_PATH: `${resources}/Scripts/core.js` }));

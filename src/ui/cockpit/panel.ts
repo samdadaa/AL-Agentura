@@ -4,6 +4,7 @@ import { ClientEvent, Page } from '../../core/ui/model';
 import { parseClientMessage } from '../../core/ui/protocol';
 import { renderShell } from '../../core/ui/shell';
 import { Logger } from '../../logging/logger';
+import { L } from '../../core/locale';
 
 export const COCKPIT_VIEW_TYPE = 'alAgentura.cockpit';
 
@@ -58,7 +59,7 @@ export class Cockpit implements vscode.Disposable {
    */
   open<T extends Flow>(create: (context: FlowContext) => T): T | undefined {
     if (this.flow?.busy?.()) {
-      void vscode.window.showInformationMessage('AL Agentura: Eine Aktion läuft noch. Bitte warten, bis sie beendet ist.');
+      void vscode.window.showInformationMessage(L('AL Agentura: Eine Aktion läuft noch. Bitte warten, bis sie beendet ist.', 'AL Agentura: an action is still running. Please wait until it has finished.'));
       return undefined;
     }
     this.flow?.dispose?.();
@@ -102,8 +103,8 @@ export class Cockpit implements vscode.Disposable {
       catch (error: unknown) {
         // The text of an exception may hold paths or secrets; it stays out of the interface and the log.
         if (!(error instanceof vscode.CancellationError)) {
-          this.logger.error('Aktion in der AL-Agentura-Oberfläche fehlgeschlagen.');
-          void vscode.window.showErrorMessage('AL Agentura: Die Aktion konnte nicht ausgeführt werden. Bitte erneut versuchen.');
+          this.logger.error(L('Aktion in der AL-Agentura-Oberfläche fehlgeschlagen.', 'An action in the AL Agentura user interface failed.'));
+          void vscode.window.showErrorMessage(L('AL Agentura: Die Aktion konnte nicht ausgeführt werden. Bitte erneut versuchen.', 'AL Agentura: the action could not be executed. Please try again.'));
         }
       }
       if (this.flow === flow) this.render();

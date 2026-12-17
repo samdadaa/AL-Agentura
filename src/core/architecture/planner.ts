@@ -1,6 +1,7 @@
 import { generateALAppJson } from '../alConfiguration';
 import { fail, pathKey, validateRelativePath } from '../templateValidation';
 import { AppSpec, ArchitectureSpec, ModuleSpec } from './spec';
+import { L } from '../locale';
 
 export interface PlannedFile { readonly path: string; readonly content: string; }
 export interface ArchitectureLayout {
@@ -66,18 +67,18 @@ export function orderEntries(layout: ArchitectureLayout): readonly PlanEntry[] {
       const value = parts.slice(0, index).join('/');
       const existing = directories.get(pathKey(value));
       if (existing === undefined) directories.set(pathKey(value), value);
-      else if (existing !== value) fail('path', `Pfade unterscheiden sich nur in der Schreibweise: ${existing} / ${value}.`);
+      else if (existing !== value) fail('path', L(`Pfade unterscheiden sich nur in der Schreibweise: ${existing} / ${value}.`, `Paths differ only in spelling: ${existing} / ${value}.`));
     }
   };
   layout.directories.forEach(addDirectory);
   for (const file of layout.files) {
     validateRelativePath(file.path);
-    if (files.has(pathKey(file.path))) fail('duplicate', `Doppelte Zieldatei: ${file.path}.`);
+    if (files.has(pathKey(file.path))) fail('duplicate', L(`Doppelte Zieldatei: ${file.path}.`, `Duplicate target file: ${file.path}.`));
     files.set(pathKey(file.path), file);
     const parent = file.path.split('/').slice(0, -1).join('/');
     if (parent) addDirectory(parent);
   }
-  for (const key of files.keys()) if (directories.has(key)) fail('path', `Datei und Ordner mit gleichem Pfad: ${files.get(key)!.path}.`);
+  for (const key of files.keys()) if (directories.has(key)) fail('path', L(`Datei und Ordner mit gleichem Pfad: ${files.get(key)!.path}.`, `File and folder with the same path: ${files.get(key)!.path}.`));
   const all = [...directories.values()];
   for (const directory of layout.directories) {
     const prefix = `${pathKey(directory)}/`;

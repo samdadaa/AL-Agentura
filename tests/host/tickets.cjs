@@ -34,7 +34,7 @@ exports.run = async function () {
     // Only title and requirements, in a project without a ticket file.
     await fill({ title: 'Erstes Ticket', requirements: 'a\n\n- b\n* [x] c' });
     await cockpit.act('save');
-    await cockpit.waitFor(has('AL-001 erstellt'), 'AL-001');
+    await cockpit.waitFor(has('AL-001 created'), 'AL-001');
     assert.match(read(), /^# Tickets\n\n<!--\n[\s\S]*?-->\n\n## AL-001 — Erstes Ticket\n\*\*Status:\*\* Open/);
     assert.match(read(), /- \[ \] a\n- \[ \] b\n- \[ \] c\n/);
     assert.equal(field(cockpit.page, 'title').value, '', 'form is ready for the next ticket');
@@ -45,19 +45,19 @@ exports.run = async function () {
     await fill({ title: 'Zweites', requirements: 'r', context: 'Weil.\n\nDarum.', acceptance: 'ok', dependencies: 'AL-001', priority: 'high' });
     assert.ok(field(cockpit.page, 'priority'));
     await cockpit.act('save');
-    await cockpit.waitFor(has('AL-002 erstellt'), 'AL-002');
+    await cockpit.waitFor(has('AL-002 created'), 'AL-002');
     assert.ok(read().startsWith(before));
-    for (const part of ['**Priorität:** High', '### Ausgangssituation', '### Akzeptanzkriterien', '### Abhängigkeiten', 'Alle Akzeptanzkriterien erfüllt.']) assert.ok(read().includes(part), part);
+    for (const part of ['**Priority:** High', '### Context', '### Acceptance Criteria', '### Dependencies', 'All acceptance criteria met.']) assert.ok(read().includes(part), part);
 
     // External numbers, duplicates.
     await cockpit.set('mode', 'external');
     await fill({ externalId: '4821', title: 'Extern', requirements: 'r' });
     await cockpit.act('save');
-    await cockpit.waitFor(has('AL-4821 erstellt'), 'AL-4821');
+    await cockpit.waitFor(has('AL-4821 created'), 'AL-4821');
     await fill({ externalId: 'AL-4821', title: 'Doppelt', requirements: 'r' });
     const unchanged = read();
     await cockpit.act('save');
-    await cockpit.waitFor(has('existiert bereits'), 'duplicate');
+    await cockpit.waitFor(has('already exists'), 'duplicate');
     assert.equal(read(), unchanged);
     assert.equal(field(cockpit.page, 'title').value, 'Doppelt', 'input survives the failure');
     await cockpit.set('externalId', '4822');
@@ -69,7 +69,7 @@ exports.run = async function () {
     edit.insert(uri, new vscode.Position(0, 0), 'ungespeichert\n');
     await vscode.workspace.applyEdit(edit);
     await cockpit.act('save');
-    await cockpit.waitFor(has('ungespeicherte Änderungen'), 'dirty');
+    await cockpit.waitFor(has('unsaved changes'), 'dirty');
     assert.equal(read(), unchanged);
     assert.ok(document.isDirty && document.getText().startsWith('ungespeichert'));
     await vscode.window.showTextDocument(document);
@@ -80,7 +80,7 @@ exports.run = async function () {
     if (process.platform !== 'win32' && process.getuid?.() !== 0) {
       fs.chmodSync(file('TODO.md'), 0o444);
       await cockpit.act('save');
-      await cockpit.waitFor(has('konnte nicht geschrieben'), 'read-only');
+      await cockpit.waitFor(has('could not be written'), 'read-only');
       assert.equal(read(), unchanged);
       assert.equal(field(cockpit.page, 'title').value, 'Doppelt');
       fs.chmodSync(file('TODO.md'), 0o644);
@@ -95,7 +95,7 @@ exports.run = async function () {
     await cockpit.set('mode', 'local');
     await fill({ title: 'Neu in V2', requirements: 'r' });
     await cockpit.act('save');
-    await cockpit.waitFor(has('V2-008 erstellt'), 'V2-008');
+    await cockpit.waitFor(has('V2-008 created'), 'V2-008');
     assert.match(read('TODO2.md'), /## V2-008 — Neu in V2\r\n\*\*Status:\*\* Offen/);
     assert.equal(read(), unchanged);
 
@@ -104,7 +104,7 @@ exports.run = async function () {
     await cockpit.set('file', 'TODO.md');
     await cockpit.waitFor(page => page.id === 'tickets' && has('AL-4821')(page), 'list');
     fs.writeFileSync(file('TODO.md'), read().replace('- [ ] a', '- [x] a') + '\n## AL-002 — aus Merge\n');
-    const listed = await cockpit.waitFor(has('Doppelte Ticketnummern'), 'watcher');
+    const listed = await cockpit.waitFor(has('Duplicate ticket numbers'), 'watcher');
     const rows = listed.blocks.find(block => block.kind === 'rows').rows;
     assert.equal(rows.find(row => row.title.startsWith('AL-001')).cells[2].progress, 33);
 
@@ -112,7 +112,7 @@ exports.run = async function () {
     const { indexProject } = require('../../out/analysis/indexProject');
     const { loadBundledTemplates } = require('../../out/templates/bundled');
     const project = await indexProject(root, await loadBundledTemplates(extensionUri()));
-    assert.ok(project.index.issues.some(issue => /AL-002 ist mehrfach vergeben/.test(issue.message)));
+    assert.ok(project.index.issues.some(issue => /AL-002 (ist mehrfach vergeben|is used more than once)/.test(issue.message)));
 
     // One click shows the whole ticket; status, priority and boxes are saved at once.
     const view = title => cockpit.page.blocks.find(block => block.kind === 'rows').rows.find(row => row.title.startsWith(title)).open;
@@ -127,8 +127,8 @@ exports.run = async function () {
     assert.ok(read().includes('- [x] a\n- [x] b\n- [ ] c\n'));
     await cockpit.set('setStatus', 'in-progress');
     await cockpit.set('setPriority', 'critical');
-    await cockpit.waitFor(has('2 von 3'), 'progress');
-    assert.ok(read().includes('**Status:** In Progress') && read().includes('**Priorität:** Critical'));
+    await cockpit.waitFor(has('2 of 3'), 'progress');
+    assert.ok(read().includes('**Status:** In Progress') && /\*\*(Priorität|Priority):\*\* Critical/.test(read()));
     assert.equal(read().slice(read().indexOf('## AL-002')), beforeEdit.slice(beforeEdit.indexOf('## AL-002')), 'other tickets untouched');
 
     // The open detail view follows an agent.
@@ -142,7 +142,7 @@ exports.run = async function () {
     assert.equal(field(cockpit.page, 'requirements').value, '[x] a\n[x] b\n[x] c');
     await cockpit.set('title', 'Mein Titel');
     fs.writeFileSync(file('TODO.md'), read().replace('- [x] c', '- [ ] c'));
-    await cockpit.waitFor(has('außerhalb geändert'), 'followed');
+    await cockpit.waitFor(has('changed outside'), 'followed');
     assert.equal(field(cockpit.page, 'title').value, 'Mein Titel');
     assert.equal(field(cockpit.page, 'requirements').value, '[x] a\n[x] b\nc');
 
@@ -150,19 +150,19 @@ exports.run = async function () {
     await cockpit.act('list');
     await cockpit.act(view('AL-001'));
     await cockpit.act('edit');
-    await cockpit.waitFor(has('wiederhergestellt'), 'edit draft');
+    await cockpit.waitFor(has('restored'), 'edit draft');
     assert.equal(field(cockpit.page, 'title').value, 'Mein Titel');
 
     // Both change the same thing: nothing is overwritten until the user says so.
     fs.writeFileSync(file('TODO.md'), read().replace('Erstes Ticket', 'Titel vom Agenten'));
-    await cockpit.waitFor(has('Konflikt'), 'conflict');
+    await cockpit.waitFor(has('Conflict'), 'conflict');
     assert.ok(has('Titel vom Agenten')(cockpit.page));
     const agent = read();
     await cockpit.act('save');
-    await cockpit.waitFor(has('Konflikt'), 'still conflict');
+    await cockpit.waitFor(has('Conflict'), 'still conflict');
     assert.equal(read(), agent);
     await cockpit.act('overwrite');
-    await cockpit.waitFor(has('AL-001 gespeichert'), 'own version');
+    await cockpit.waitFor(has('AL-001 saved'), 'own version');
     assert.ok(read().includes('## AL-001 — Mein Titel') && read().includes('**Status:** Blocked'));
 
     // Discarding takes the file's version and leaves the draft for new tickets alone.
@@ -182,16 +182,16 @@ exports.run = async function () {
     assert.equal(field(cockpit.page, 'search').value, 'agent');
     await cockpit.act(view('AL-9000'));
     fs.writeFileSync(file('TODO.md'), read().slice(0, read().indexOf('## AL-9000')));
-    await cockpit.waitFor(has('steht nicht mehr'), 'removed');
+    await cockpit.waitFor(has('is no longer in'), 'removed');
 
     // A half-written code block: warned, and nothing is written into the file.
     fs.writeFileSync(file('TODO.md'), `${read()}\n\`\`\`\n`);
-    await cockpit.waitFor(has('Nicht geschlossener Codeblock'), 'unclosed');
+    await cockpit.waitFor(has('Unclosed code block'), 'unclosed');
     await cockpit.set('search', '');
     await cockpit.act(view('AL-001'));
     const broken = read();
     await cockpit.set('setStatus', 'done');
-    await cockpit.waitFor(has('nicht geschlossenen Codeblock'), 'refused');
+    await cockpit.waitFor(has('unclosed code block'), 'refused');
     assert.equal(read(), broken);
     assert.ok(boxes(cockpit.page).every(item => item.disabled));
     fs.writeFileSync(file('TODO.md'), broken.replace(/\n```\n$/, ''));
@@ -210,7 +210,7 @@ exports.run = async function () {
     fs.writeFileSync(file('outside.txt'), 'x');
     if (process.platform !== 'win32') {
       fs.symlinkSync(file('outside.txt'), file('LINK.md'));
-      await assert.rejects(updateTicketFile(root, 'LINK.md', () => ({ text: 'y', result: 0 })), /Verknüpfung/);
+      await assert.rejects(updateTicketFile(root, 'LINK.md', () => ({ text: 'y', result: 0 })), /is a link/);
       assert.equal(read('outside.txt'), 'x');
     }
     // Monorepo: every project has its own list; dependencies are not searched, the folder is chosen in the panel.
@@ -237,11 +237,33 @@ exports.run = async function () {
     await cockpit.act(view('SAL-002'));
     assert.ok(cockpit.page.blocks.some(block => block.kind === 'group' && block.accent && block.title === '3 Sonstiges'));
     await cockpit.act('list');
+
+    // The status is changed in its column; deleting needs the confirmation and removes only the chosen ticket.
+    const row = title => table().find(item => item.title.startsWith(title));
+    await cockpit.set(row('SAL-001').cells[0].choice.id, 'blocked');
+    await cockpit.waitFor(() => row('SAL-001').cells[0].text === 'Blocked', 'status in the row');
+    assert.ok(read('apps/sales/TODO.md').includes('**Status:** Blocked'));
+    const warn = vscode.window.showWarningMessage;
+    try {
+      const asked = [];
+      let answer;
+      vscode.window.showWarningMessage = async (message, options, ...items) => { asked.push(`${message} ${options.detail}`); return answer && items[0]; };
+      await cockpit.act(row('SAL-002').pick.id);
+      const before = read('apps/sales/TODO.md');
+      await cockpit.act('delete');
+      assert.equal(read('apps/sales/TODO.md'), before, 'nothing without confirmation');
+      answer = true;
+      await cockpit.act('delete');
+      await cockpit.waitFor(has('SAL-002 deleted'), 'deleted');
+      assert.equal(read('apps/sales/TODO.md'), before.slice(0, before.indexOf('## SAL-002')));
+      assert.ok(asked.length === 2 && asked[1].includes('SAL-002 · Später'));
+      assert.deepEqual(table().map(item => item.title), ['SAL-001 · Verkauf']);
+    } finally { vscode.window.showWarningMessage = warn; }
     await cockpit.set('folder', 'apps/new');
     await cockpit.act('new');
     await fill({ title: 'Erstes im Projekt', requirements: 'r' });
     await cockpit.act('save');
-    await cockpit.waitFor(has('AL-001 erstellt'), 'subfolder');
+    await cockpit.waitFor(has('AL-001 created'), 'subfolder');
     assert.ok(read('apps/new/TODO.md').includes('<!--') && read('apps/new/TODO.md').includes('## AL-001 — Erstes im Projekt'));
     // A list that appears later is offered without a refresh.
     await cockpit.act('list');
@@ -256,7 +278,7 @@ exports.run = async function () {
     await cockpit.waitId('ticket-format');
     assert.equal(read('AGENTS.md'), '# Eigene Regeln\n');
     await cockpit.act('format-append');
-    await cockpit.waitFor(has('Ticketformat hinterlegt'), 'format');
+    await cockpit.waitFor(has('Ticket format added'), 'format');
     assert.ok(read('AGENTS.md').startsWith('# Eigene Regeln\n\n<!-- al-agentura:block ticket-format -->'));
     assert.ok(!cockpit.page.actions.some(action => action.id === 'agent-format'));
 

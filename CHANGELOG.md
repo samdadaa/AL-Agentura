@@ -1,10 +1,40 @@
 # Changelog
 
-## 2.2.0 – unreleased
+## 2.2.0 – 2026-12-17
 
-- Added: “Send to Agent” in Ticket Management. Select one or more tickets; prerequisites are checked and ordered, the existing context package is built and handed to a new session of the installed agent. Codex and GitHub Copilot start by themselves; Claude Code is only prefilled, you press Enter.
-- Added: the context package for agents names documents instead of embedding them and leaves out instructions the agent loads itself; identical sections of several tickets appear once (also in the manual package). The notice shows the prompt size with an estimated token count.
-- Fixed: “Complete AL Project” reported a missing app.json when the project folder was open and the app lives in a subfolder.
+Changes since 2.0.1, the last published release.
+
+### Added
+
+- **Agent dispatch:** “Send to Agent” in Ticket Management hands one or more tickets to a new session of Codex, GitHub Copilot or Claude Code. Prerequisites are checked and ordered first. Codex and GitHub Copilot start by themselves; Claude Code is only prefilled, you press Enter. Nothing is handed over in Restricted Mode.
+- **Context engineering:** the task intent (for example documentation only, editing the ticket itself, no user interface) selects matching rules and checklists; the task sent to the agent follows the ticket status.
+- **Project intelligence:** local analysis of the AL project names the entry points of a ticket. With the AL Language extension active, related files (callers, event subscribers, tests) and Base Application objects are added from the running language service. No additional server is started.
+- Context packages state missing symbols and a missing test app and tell the agent to stay inside the project.
+- Multi-app projects: shared rules and the harness in the parent project are found without including other apps or projects.
+- **Harness engineering:** `--baseline <ticket>` and `--since-baseline <ticket>` judge only what a ticket changed, without commits between tickets. Gates that do not concern the changed files are `not_applicable`.
+- **Safe harness update:** “Check Context Drift” updates unchanged harness files after a comparison and only adds missing applicability rules to the gate configuration.
+- **Ticket integrity check:** contradictions in ticket files are pointed out, for example “Done” with open acceptance items or evidence under the wrong ticket.
+- Ticket Management: delete selected tickets after a confirmation; change the status directly in its column.
+- **English user interface:** interface, messages, generated project files, context packages, agent prompts and harness follow the VS Code display language (German for German, English otherwise). A project keeps the language of its documents and tickets; new projects record it in `al-agentura.json`.
+- README in English and German.
+
+### Changed
+
+- Context packages are much smaller: documents are named instead of embedded, instructions the agent loads itself are left out, repeated sections appear once, completed items are summarised and untouched placeholder documents are omitted.
+- Object and path lists are limited to what the ticket points to, plus a folder map.
+- Newly generated `AGENTS.md` files require less mandatory reading and ask for initialisation only on request.
+- Newly created tickets get checks that fit the task.
+- Ticket Management: header, filters and buttons stay in place while the list scrolls.
+
+### Fixed
+
+- “Complete AL Project” reported a missing `app.json` when the project folder was open and the app lives in a subfolder.
+- A ticket that rules out JavaScript, CSS or bridge changes no longer gets ControlAddIn rules and interface checks; “filter” alone no longer counts as user interface.
+- Gate results, document states and status and priority lists follow the display language.
+
+### Note
+
+- `al-agentura.json` files written by 2.2.0 may contain `language`; AL Agentura 2.0.1 and older reject such a specification. Use the same version in a team.
 
 ## 2.0.1 – 2026-12-17
 

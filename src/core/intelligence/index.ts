@@ -1,5 +1,6 @@
 import { ALAppMetadata } from '../projectModels';
 import { AlObject, parseAl } from './alParser';
+import { L } from '../locale';
 
 export interface IndexSource { readonly path: string; readonly text: string; }
 export interface IndexInput {
@@ -48,11 +49,11 @@ export function buildProjectIndex(input: IndexInput): ProjectIndex {
   const names = new Map<string, string>();
   for (const object of objects) {
     const nameKey = `${object.app}|${object.type}|${object.name.toLowerCase()}`;
-    if (names.has(nameKey)) issues.push({ path: object.file, message: `Doppelter Name für ${object.type} „${object.name}“ (auch ${names.get(nameKey)}).` });
+    if (names.has(nameKey)) issues.push({ path: object.file, message: L(`Doppelter Name für ${object.type} „${object.name}“ (auch ${names.get(nameKey)}).`, `Duplicate name for ${object.type} "${object.name}" (also ${names.get(nameKey)}).`) });
     names.set(nameKey, object.file);
     if (object.id === undefined) continue;
     const key = `${object.app}|${object.type}|${object.id}`;
-    if (seen.has(key)) issues.push({ path: object.file, message: `Doppelte ID ${object.id} für ${object.type} (auch ${seen.get(key)}).` });
+    if (seen.has(key)) issues.push({ path: object.file, message: L(`Doppelte ID ${object.id} für ${object.type} (auch ${seen.get(key)}).`, `Duplicate ID ${object.id} for ${object.type} (also ${seen.get(key)}).`) });
     seen.set(key, object.file);
   }
   return {

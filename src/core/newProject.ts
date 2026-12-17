@@ -7,6 +7,7 @@ import { normalizeModules, StructureOptions } from './alStructure';
 import { planALStructure, StructureDraft } from './structurePlan';
 import { TemplateManifest } from './templateModels';
 import { fail, validatePathSegment } from './templateValidation';
+import { L } from './locale';
 
 export interface NewProjectOptions {
   readonly name: string;
@@ -22,27 +23,27 @@ export interface NewProjectDraft extends StructureDraft {
 }
 
 export function validateProjectName(name: string): void {
-  if (typeof name !== 'string') fail('input', 'Projektname muss Text sein.');
+  if (typeof name !== 'string') fail('input', L('Projektname muss Text sein.', 'The project name must be text.'));
   validatePathSegment(name);
   if (name.length > 128 || !/^[\p{L}\p{N}][\p{L}\p{N}\p{M} ._-]*$/u.test(name)) {
-    fail('input', 'Projektname: maximal 128 Zeichen, Beginn mit Buchstabe/Ziffer; danach Buchstaben, Ziffern, Leerzeichen, Punkt, Unterstrich oder Bindestrich.');
+    fail('input', L('Projektname: maximal 128 Zeichen, Beginn mit Buchstabe/Ziffer; danach Buchstaben, Ziffern, Leerzeichen, Punkt, Unterstrich oder Bindestrich.', 'Project name: at most 128 characters, starting with a letter/digit; then letters, digits, spaces, dot, underscore or hyphen.'));
   }
 }
 
 export function parseModuleList(text: string): readonly string[] {
   if (!text.trim()) return [];
   const names = text.split(',').map(name => name.trim());
-  if (names.length > 50) fail('input', 'Höchstens 50 Module pro Neuprojekt auswählen.');
+  if (names.length > 50) fail('input', L('Höchstens 50 Module pro Neuprojekt auswählen.', 'Select at most 50 modules per new project.'));
   return normalizeModules(names);
 }
 
 export function createNewProjectDraft(options: NewProjectOptions, manifest: TemplateManifest, gitignore: string, guide: string, agentDocs?: Readonly<Record<string, string>>, moduleTemplates?: ExistingDocumentationTemplates): NewProjectDraft {
   validateProjectName(options.name);
-  if (options.modules.length > 50) fail('input', 'Höchstens 50 Module pro Neuprojekt auswählen.');
+  if (options.modules.length > 50) fail('input', L('Höchstens 50 Module pro Neuprojekt auswählen.', 'Select at most 50 modules per new project.'));
   const context = { rootUri: '', state: 'new' as const, appJsonStatus: 'missing' as const,
     existingEntries: [], alFiles: [], objectFolders: [], detectedModules: [], issues: [], scanComplete: true };
   const structure = planALStructure(context, manifest, { profile: options.profile, modules: options.modules }, gitignore);
-  if (options.appJsonContent !== undefined && options.alConfiguration !== undefined) throw new NewProjectError('Konfiguration kann nicht gleichzeitig übernommen und generiert werden.');
+  if (options.appJsonContent !== undefined && options.alConfiguration !== undefined) throw new NewProjectError(L('Konfiguration kann nicht gleichzeitig übernommen und generiert werden.', 'Configuration cannot be taken over and generated at the same time.'));
   const appJsonContent = options.alConfiguration ? generateALAppJson(options.alConfiguration) : options.appJsonContent;
   if (appJsonContent !== undefined) {
     parseAppJson(appJsonContent);
@@ -70,11 +71,11 @@ export function createNewProjectDraft(options: NewProjectOptions, manifest: Temp
       const parent = parts.slice(0, index).join('/');
       if (!directories.has(parent)) {
         directories.add(parent);
-        operations.push({ entryId: parent, relativePath: parent, kind: 'directory', action: 'create', reason: 'Elternverzeichnis einer neuen Projektdatei.' });
+        operations.push({ entryId: parent, relativePath: parent, kind: 'directory', action: 'create', reason: L('Elternverzeichnis einer neuen Projektdatei.', 'Parent directory of a new project file.') });
       }
     }
     operations.push({ entryId: file.path, relativePath: file.path, kind: 'file', action: 'create',
-      reason: 'Neue Projektdatei im bestätigten Zielroot.', content: file.content });
+      reason: L('Neue Projektdatei im bestätigten Zielroot.', 'New project file in the confirmed target root.'), content: file.content });
   }
   return { ...structure, name: options.name, workspaceFile, operations };
 }

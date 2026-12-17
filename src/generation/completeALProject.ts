@@ -10,6 +10,7 @@ import { NewProjectError } from '../core/newProject';
 import { BundledTemplates } from '../templates/bundled';
 import { readProjectText } from '../workspace/readText';
 import { ExistingProjectPlan } from './existingProjectPlan';
+import { L } from '../core/locale';
 
 /** True when the folder's parent holds nothing but this folder (hidden entries aside). */
 async function parentHoldsOnly(appRoot: vscode.Uri): Promise<boolean> {
@@ -36,16 +37,17 @@ export async function wouldCreateTestApp(appRoot: vscode.Uri, wanted: Architectu
 /** Additive plan around an existing AL project; its app.json and launch.json stay the only ones. */
 export async function prepareCompletion(appRoot: vscode.Uri, wanted: ArchitectureSpec, bundle: BundledTemplates, nested = false, test?: TestAppChoices): Promise<ExistingProjectPlan> {
   const appJson = await readProjectText(appRoot, 'app.json', 1024 * 1024);
-  if (appJson === undefined) throw new NewProjectError('In diesem Ordner liegt keine lesbare app.json.');
+  if (appJson === undefined) throw new NewProjectError(L('In diesem Ordner liegt keine lesbare app.json.', 'There is no readable app.json in this folder.'));
   const folderName = appRoot.path.split('/').filter(Boolean).at(-1) ?? 'App';
   const place = placement(wanted, folderName, wanted.features.includes('test-app') &&
     (nested || await completedBefore(appRoot, folderName) || await parentHoldsOnly(appRoot)));
   const root = place.appPath ? vscode.Uri.joinPath(appRoot, '..') : appRoot;
-  const spec = completionSpec(wanted, appJson, place, test);
+  // A new specification records the language of the documents; an existing file is never rewritten.
+  const spec = completionSpec({ ...wanted, language: wanted.language ?? bundle.architecture.language }, appJson, place, test);
   const manifest = bundle.manifests.find(item => item.id === 'al-standard');
-  if (!manifest) throw new NewProjectError('Standardmanifest fehlt.');
+  if (!manifest) throw new NewProjectError(L('Standardmanifest fehlt.', 'Default manifest is missing.'));
   const context = await inspectProject(root, { objectTypes: objectTypesFromManifest(manifest) });
-  if (!context.scanComplete) throw new NewProjectError('Analyse unvollständig; nichts wird ergänzt.');
+  if (!context.scanComplete) throw new NewProjectError(L('Analyse unvollständig; nichts wird ergänzt.', 'Analysis incomplete; nothing is added.'));
   const draft = createArchitectureDraft(spec, bundle.architecture, bundle.gitignore);
   const desired = new Map<string, { kind: 'file' | 'directory'; content?: string }>();
   for (const operation of draft.operations) {
@@ -74,9 +76,9 @@ export async function prepareCompletion(appRoot: vscode.Uri, wanted: Architectur
     options: { structure: 'preserve', modules: [], selectedModules: [] },
     // A project without own code yet may receive the starter AL sources.
     newProject: !ownCode,
-    openIssues: [...place.notes, 'app.json und launch.json bleiben unverändert.',
-      ...(ownCode ? ['Eigener AL-Code erkannt: Starter liegen als .al.template bei; IDs prüfen und dann umbenennen.'] : []),
-      'Vorhandene AL-Dateien (z. B. HelloWorld.al) bleiben erhalten.',
-      'Symbole laden und „AL Agent: Check Readiness“ ausführen.']
+    openIssues: [...place.notes, L('app.json und launch.json bleiben unverändert.', 'app.json and launch.json stay unchanged.'),
+      ...(ownCode ? [L('Eigener AL-Code erkannt: Starter liegen als .al.template bei; IDs prüfen und dann umbenennen.', 'Own AL code recognised: starters are included as .al.template; check IDs and then rename.')] : []),
+      L('Vorhandene AL-Dateien (z. B. HelloWorld.al) bleiben erhalten.', 'Existing AL files (e.g. HelloWorld.al) are kept.'),
+      L('Symbole laden und „AL Agent: Check Readiness“ ausführen.', 'Download symbols and run "AL Agent: Check Readiness".')]
   };
 }

@@ -1,0 +1,9 @@
+{
+  "view.overview": "Übersicht",
+  "config.budgetCharacters": "Zeichenbudget für Kontextpakete. Pflichtregeln werden nie gekürzt; bei Überschreitung wird gewarnt.",
+  "config.ticketFile": "Aktive Ticketdatei relativ zum Projektordner (Markdown), z. B. TODO2.md. Eine Auswahl im Panel hat Vorrang.",
+  "config.ticketPrefix": "Präfix neuer Ticketnummern. Leer: Objekt-Prefix aus al-agentura.json, sonst das Präfix vorhandener Tickets, sonst AL.",
+  "config.ticketNumbering": "Standard der Ticketnummerierung: fortlaufend (local) oder Nummer aus einem externen System (external). Eine Auswahl im Panel hat Vorrang.",
+  "config.watchDrift": "Veraltete erzeugte Agent-Dokumentation im Hintergrund erkennen und in der Statusleiste anzeigen. Es wird nichts geändert.",
+  "capabilities.untrustedWorkspaces": "Lesende Analyse und lokale Textvorlagen sind im eingeschränkten Modus verfügbar; Quality Gates und andere Programmausführung sind gesperrt."
+}

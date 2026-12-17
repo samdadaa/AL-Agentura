@@ -34,3 +34,6 @@ Upload-Korrektur EXT-012: Die VSIX-Prüfung liest den PNG-IHDR des tatsächlich 
 
 ## V2 (2.0, zur Prüfung)
 Tests: Unit (`tests/*.test.cjs`), Host `all`/`restricted`/`installed`, `npm run verify`. Gate-Vertrag und Werkzeugerkennung: `resources/templates/v2/harness/run.mjs`. Offene Plattform- und BC-Prüfungen: Testmatrix in [TODO2_FIX.md](../../TODO2_FIX.md).
+
+## 2.2.0 (zur Prüfung)
+Adaptive Gates (`appliesTo`, `not_applicable`) und Ticket-Ausgangsstand (`--baseline`, `--since-baseline`) stehen in `resources/templates/v2/harness/README.md`; die sichere Aktualisierung vorhandener Harness-Dateien in `core/quality/harnessUpdate.ts`. Tests: `tests/final-regression.test.cjs`, `tests/e2e-salesguard.test.cjs`. README-Screenshots wurden mit 2.2.0 entfernt, weil sie einen älteren Stand zeigten.

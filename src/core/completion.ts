@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import { parseAppJson } from '../analysis/appJson';
 import { safeName } from './architecture/upgrade';
 import { ArchitectureSpec, validateSpec } from './architecture/spec';
+import { L } from './locale';
 
 export const AL_EXTENSION_ID = 'ms-dynamics-smb.al';
 
@@ -20,7 +21,7 @@ export interface Placement {
 export function placement(spec: ArchitectureSpec, folderName: string, parentHoldsOnlyApp: boolean): Placement {
   if (!spec.features.includes('test-app')) return { appPath: '', testApp: false, notes: [] };
   if (parentHoldsOnlyApp) return { appPath: folderName, testApp: true, notes: [] };
-  return { appPath: '', testApp: false, notes: ['Test-App nicht angelegt: Eine Test-App muss in einem eigenen Ordner NEBEN der App liegen, nie darin (sonst kompiliert der Compiler sie in die App). Dafür ein Elternverzeichnis <Projekt> mit der App in <Projekt>/<Projekt> und der Test-App in <Projekt>/<Projekt>Test anlegen.'] };
+  return { appPath: '', testApp: false, notes: [L('Test-App nicht angelegt: Eine Test-App muss in einem eigenen Ordner NEBEN der App liegen, nie darin (sonst kompiliert der Compiler sie in die App). Dafür ein Elternverzeichnis <Projekt> mit der App in <Projekt>/<Projekt> und der Test-App in <Projekt>/<Projekt>Test anlegen.', 'Test app not created: a test app must lie in its own folder NEXT TO the app, never inside it (otherwise the compiler compiles it into the app). Create a parent folder <Project> with the app in <Project>/<Project> and the test app in <Project>/<Project>Test.')] };
 }
 
 /** The preview is rebuilt before writing, so the test app's ID must not change between builds. */
@@ -42,13 +43,13 @@ export function proposeTestApp(appJson: string): TestAppChoices | undefined {
 
 /** Message for an invalid choice; undefined when it is usable. */
 export function validateTestApp(choices: { readonly publisher: string; readonly idFrom: number; readonly idTo: number }, appJson: string): string | undefined {
-  if (!choices.publisher.trim()) return 'Publisher eingeben.';
-  if (choices.publisher.trim().length > 100 || /[\u0000-\u001f]/.test(choices.publisher)) return 'Publisher: höchstens 100 Zeichen, keine Steuerzeichen.';
-  if (!Number.isInteger(choices.idFrom) || !Number.isInteger(choices.idTo)) return 'ID-Bereich: ganze Zahlen angeben.';
-  if (choices.idFrom < 1 || choices.idTo > 2147483647) return 'ID-Bereich: Werte zwischen 1 und 2147483647.';
-  if (choices.idFrom > choices.idTo) return 'ID-Bereich: „von“ darf nicht größer als „bis“ sein.';
+  if (!choices.publisher.trim()) return L('Publisher eingeben.', 'Enter a publisher.');
+  if (choices.publisher.trim().length > 100 || /[\u0000-\u001f]/.test(choices.publisher)) return L('Publisher: höchstens 100 Zeichen, keine Steuerzeichen.', 'Publisher: at most 100 characters, no control characters.');
+  if (!Number.isInteger(choices.idFrom) || !Number.isInteger(choices.idTo)) return L('ID-Bereich: ganze Zahlen angeben.', 'ID range: enter whole numbers.');
+  if (choices.idFrom < 1 || choices.idTo > 2147483647) return L('ID-Bereich: Werte zwischen 1 und 2147483647.', 'ID range: values between 1 and 2147483647.');
+  if (choices.idFrom > choices.idTo) return L('ID-Bereich: „von“ darf nicht größer als „bis“ sein.', 'ID range: "from" must not be greater than "to".');
   const range = parseAppJson(appJson).idRanges?.[0];
-  if (range && choices.idFrom <= range.to && choices.idTo >= range.from) return `ID-Bereich überschneidet sich mit dem der App (${range.from}–${range.to}).`;
+  if (range && choices.idFrom <= range.to && choices.idTo >= range.from) return L(`ID-Bereich überschneidet sich mit dem der App (${range.from}–${range.to}).`, `The ID range overlaps with that of the app (${range.from}–${range.to}).`);
   return undefined;
 }
 
@@ -70,7 +71,7 @@ export function completionSpec(wanted: ArchitectureSpec, appJson: string, place:
     ...(al ? { al: { ...al, appId: derivedId(al.appId!), appName: `${name} Test`, publisher: choices?.publisher.trim() ?? al.publisher,
       idFrom: choices?.idFrom ?? al.idTo + 1, idTo: choices?.idTo ?? al.idTo + (al.idTo - al.idFrom) + 1 } } : {}) }] : [];
   const features = wanted.features.filter(feature => place.testApp || feature !== 'test-app');
-  const unknowns = [...wanted.unknowns, ...(al ? [] : ['app.json enthält nicht alle Angaben; IDs und Runtime prüfen.'])];
+  const unknowns = [...wanted.unknowns, ...(al ? [] : [L('app.json enthält nicht alle Angaben; IDs und Runtime prüfen.', 'app.json does not contain all information; check IDs and runtime.')])];
   return validateSpec(JSON.parse(JSON.stringify({ ...wanted, name, features, recommended: wanted.recommended.filter(feature => features.includes(feature)),
     unknowns, apps: [main, ...test], modules: wanted.modules.map(module => ({ ...module, app: 'app' })) })));
 }

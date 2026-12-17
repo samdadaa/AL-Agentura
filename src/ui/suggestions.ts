@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { L } from '../core/locale';
 
 const SCHEME = 'al-agentura-suggestion';
 const contents = new Map<string, string>();
@@ -12,5 +13,5 @@ export function registerSuggestionProvider(): vscode.Disposable {
 export async function openSuggestion(root: vscode.Uri, path: string, content: string): Promise<void> {
   contents.set(`/${path}`, content);
   await vscode.commands.executeCommand('vscode.diff', vscode.Uri.joinPath(root, ...path.split('/')),
-    vscode.Uri.from({ scheme: SCHEME, path: `/${path}` }), `${path}: vorhanden ↔ Vorschlag`);
+    vscode.Uri.from({ scheme: SCHEME, path: `/${path}` }), L(`${path}: vorhanden ↔ Vorschlag`, `${path}: existing ↔ proposal`));
 }

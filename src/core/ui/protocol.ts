@@ -26,6 +26,7 @@ export function parseClientMessage(raw: unknown, page: Page, session: string): C
       if (block.kind === 'items' && block.items.some(item => item.open === id || item.actions.some(action => action.id === id))) found = true;
       if (block.kind === 'rows' && block.rows.some(row => row.open === id || (row.pick?.id === id && !row.pick.disabled))) found = true;
       if (block.kind === 'checks' && block.items.some(item => item.id === id && !item.disabled)) found = true;
+      if (block.kind === 'callout' && block.action?.id === id) found = true;
     });
     return found ? { type: 'action', id } : undefined;
   }
@@ -33,6 +34,11 @@ export function parseClientMessage(raw: unknown, page: Page, session: string): C
   let target: Block | undefined;
   walk(page.blocks, block => { if ((block.kind === 'choice' || block.kind === 'multi' || block.kind === 'field') && block.id === id) target = block; });
   const value = message.value;
+  if (!target) {
+    let options: readonly { readonly id: string }[] | undefined;
+    walk(page.blocks, block => { if (block.kind === 'rows') for (const row of block.rows) for (const cell of row.cells) if (cell.choice?.id === id) options = cell.choice.options; });
+    return typeof value === 'string' && options?.some(option => option.id === value) ? { type: 'set', id, value } : undefined;
+  }
   if (target?.kind === 'field') {
     if (target.input === 'date') return typeof value === 'string' && /^(\d{4}-\d{2}-\d{2})?$/.test(value) ? { type: 'set', id, value } : undefined;
     // eslint-disable-next-line no-control-regex

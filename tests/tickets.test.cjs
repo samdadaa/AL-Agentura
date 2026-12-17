@@ -8,7 +8,7 @@ const { isoDate, formatDate, DEFAULT_CONVENTIONS, statusOf, priorityOf } = requi
 const { TICKET_SCHEMA, validateTicket } = require('../out/core/tickets/schema');
 const { renderTicket, appendTicket } = require('../out/core/tickets/markdown');
 const { parseTicketFile, detectConventions, sectionInput } = require('../out/core/tickets/parser');
-const { editTicket, replaceTicket, tickTicket } = require('../out/core/tickets/edit');
+const { editTicket, removeTickets, replaceTicket, tickTicket } = require('../out/core/tickets/edit');
 const { rebase, ticketInputs } = require('../out/core/tickets/merge');
 const { checkLines, ticketSections } = require('../out/core/tickets/view');
 const { testDefaults, approvalDefaults } = require('../out/core/tickets/templates');
@@ -181,6 +181,36 @@ test('Sections the form cannot rewrite stay with the editor; missing or doubled 
   assert.throws(() => replaceTicket(`${file}\n\`\`\`\n`, found, () => ''), /Codeblock/);
 });
 
+test('Deleting removes exactly the chosen tickets and refuses anything unclear', () => {
+  const head = '# Liste\n\nVorwort\n\n', one = '## AL-001 — a\n**Status:** Open\n\n---\n\n', two = '## AL-002 — b\ntext\n\n', notes = '## Notizen\nbleibt\n\n', three = '## AL-003 — c\n';
+  const file = head + one + two + notes + three;
+  const [a, b, c] = parseTicketFile(file);
+  assert.equal(removeTickets(file, [b]), head + one + notes + three);
+  assert.equal(removeTickets(file, [c, a]), head + two + notes);
+  const crlf = file.replace(/\n/g, '\r\n');
+  assert.equal(removeTickets(crlf, [parseTicketFile(crlf)[1]]), (head + one + notes + three).replace(/\n/g, '\r\n'));
+  assert.throws(() => removeTickets(file.replace('text', 'neu'), [a, b]), /inzwischen geändert/);
+  assert.throws(() => removeTickets(head + one, [b]), /nicht mehr/);
+  assert.throws(() => removeTickets(`${file}\n${two}`, [b]), /mehrfach/);
+  assert.throws(() => removeTickets(`${file}\n\`\`\`\n`, [a]), /Codeblock/);
+});
+
+test('Status column: a drop-down that only accepts its own values', () => {
+  const rows = [{ key: '0:AL-001', id: 'AL-001', title: 'a', status: 'blocked', statusText: 'Blockiert' }, { key: '3:AL-002', id: 'AL-002', title: 'b', statusText: 'Wartet' }];
+  const data = { scope, tickets: rows, search: '', statusFilter: '', priorityFilter: '', duplicates: [] };
+  const page = ticketListPage(data);
+  const [second, first] = page.blocks.find(block => block.kind === 'rows').rows.map(row => row.cells[0].choice);
+  assert.equal(first.id, 'rowStatus:0:AL-001');
+  assert.equal(first.options.find(option => option.selected).id, 'blocked');
+  assert.deepEqual(second.options.find(option => option.selected), { id: '', label: 'Wartet', selected: true });
+  const S = 'abcdef0123456789abcdef0123456789', set = (id, value) => parseClientMessage({ session: S, type: 'set', id, value }, page, S);
+  assert.ok(set(first.id, 'done'));
+  assert.equal(set(first.id, 'gelöscht'), undefined);
+  assert.equal(set('rowStatus:9:AL-009', 'done'), undefined);
+  const locked = ticketListPage({ ...data, unclosed: true }).blocks.find(block => block.kind === 'rows').rows;
+  assert.ok(locked.every(row => !row.cells[0].choice), 'no drop-down while nothing may be written');
+});
+
 test('The real ticket files of this repository are read without loss', () => {
   for (const [name, id] of [['TODO.md', 'EXT-001'], ['TODO2.md', 'V2-001'], ['resources/templates/agent-docs/TODO.md', 'AL-001']]) {
     const text = fs.readFileSync(path.join(__dirname, '..', name), 'utf8');
@@ -303,10 +333,10 @@ test('Detail page: option sets for status and priority, checkbox ids ask for the
 });
 
 test('Ticket format: the file hint is no ticket, the documented example is one, instructions are only appended', () => {
-  const { FILE_HINT, FORMAT_SECTION, appendFormat, hasTicketFormat } = require('../out/core/tickets/format');
-  assert.equal(FILE_HINT.split('\n').filter(line => /^(#|- \[)/.test(line)).length, 0);
+  const { fileHint, formatSection, appendFormat, hasTicketFormat } = require('../out/core/tickets/format');
+  assert.equal(fileHint().split('\n').filter(line => /^(#|- \[)/.test(line)).length, 0);
   assert.equal(parseTicketFile(appendTicket('', render())).length, 1);
-  const example = FORMAT_SECTION.split('```markdown\n')[1].split('\n```')[0];
+  const example = formatSection().split('```markdown\n')[1].split('\n```')[0];
   const [parsed] = parseTicketFile(example);
   assert.deepEqual([parsed.id, parsed.status, parsed.priority, parsed.createdText, parsed.updatedText], ['AL-012', 'open', 'normal', '31.01.2027', '31.01.2027']);
   for (const existing of ['', '# A\n', 'ohne Zeilenende', '# A\r\n\r\nText\r\n']) {

@@ -14,6 +14,17 @@ Exitcodes: 0 alle Pflichtgates bestanden · 1 fehlgeschlagen · 2 blockiert/unvo
 
 Befehle laufen ohne Shell; erlaubt sind nur Programme aus `allowedExecutables`. `${env:NAME}` in Argumenten wird aus der Umgebung gelesen. Es gibt keine automatischen Korrekturen, Installationen oder Deployments.
 
+## Ausgangsstand je Ticket
+`node harness/run.mjs --baseline AL-012` hält unmittelbar vor der Arbeit Prüfsummen aller Projektdateien in `harness/evidence/baseline-AL-012.json` fest; `--since-baseline AL-012` wertet nur neue, geänderte und gelöschte Dateien seit diesem Stand aus. Es wird nichts committet und nichts zurückgesetzt.
+
+- Ein vorhandener Ausgangsstand bleibt erhalten, damit ein zweiter Aufruf während der Arbeit nichts verdeckt; neu nur mit `--fresh`. Stände, die älter als 14 Tage sind, und mehr als 20 werden entfernt.
+- Fehlt der Stand, gilt jedes Gate.
+- Die Zuordnung gilt je Datei: Was vorher schon geändert war und erneut geändert wird, steht unter `overlapping`. Änderungen anderer während der Arbeit zählen mit.
+- Die Prüfungen beurteilen immer das ganze Projekt. `lastKnown` nennt ein früher nicht bestandenes Gate, das dieser Lauf nicht beurteilt hat.
+
+## Anwendbarkeit (`--since-baseline <Ticket>`, `--since <Commit>`)
+Gates mit `appliesTo` (Pfadmuster, optional Muster im AL-Inhalt, alte oder neue Fassung) sind `not_applicable`, wenn seit dem Commit keine passende Datei geändert wurde; uncommittete und neue Dateien zählen mit. Ohne `--since`, ohne Git, ohne Änderungen oder nach einer Änderung der Gate-Konfiguration gilt jedes Gate. `not_applicable` ist kein `pass`; `skipped` heißt weder bestanden noch nicht anwendbar. Um ein Gate immer zu verlangen, `appliesTo` entfernen.
+
 ## Was ein „pass“ belegt
 | Art | Belegt | Belegt nicht |
 |---|---|---|

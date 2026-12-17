@@ -1,5 +1,6 @@
 import { GenerationPlan } from '../templateModels';
 import { fail, pathKey } from '../templateValidation';
+import { L } from '../locale';
 
 export type PreviewStatus = 'create' | 'present' | 'skip' | 'conflict' | 'implicit';
 export interface PreviewNode {
@@ -40,7 +41,7 @@ export function buildPreviewTree(plan: Pick<GenerationPlan, 'operations'>): Prev
   let budget = PREVIEW_TOTAL_CONTENT_LIMIT;
   for (const operation of plan.operations) {
     const key = pathKey(operation.relativePath);
-    if (seen.has(key)) fail('duplicate', 'Vorschau: doppeltes Planziel.');
+    if (seen.has(key)) fail('duplicate', L('Vorschau: doppeltes Planziel.', 'Preview: duplicate plan target.'));
     seen.add(key);
     const status: PreviewStatus = operation.action === 'skip' && operation.kind === 'directory' ? 'present' : operation.action;
     counts[operation.kind === 'directory' ? 'directories' : 'files']++;

@@ -94,7 +94,12 @@ test('Ticket list: choosing and sending exists only as offered on the page', () 
   const page = selected => ticketListPage({ ...base, send: { agents, agent: agents[0], selected } });
   const S = 'abcdef0123456789abcdef0123456789', act = (on, id) => parseClientMessage({ session: S, type: 'action', id }, on, S);
   assert.ok(act(page([]), 'pick:1:AL-001'));
-  assert.equal(act(page([]), 'pick:1:AL-002'), undefined, 'a finished ticket cannot be chosen');
+  assert.ok(act(page([]), 'pick:1:AL-002'), 'a finished ticket can be chosen, for deleting');
+  assert.equal(act(page([]), 'delete'), undefined, 'nothing chosen, nothing to delete');
+  assert.equal(act(page(['AL-002']), 'send'), undefined, 'a finished ticket is not handed over');
+  assert.ok(act(page(['AL-002']), 'delete'));
+  assert.equal(page(['AL-001', 'AL-002']).actions[0].label, 'Send to Agent · Codex', 'only the open ticket counts for sending');
+  assert.ok(page(['AL-001', 'AL-002']).actions.some(action => action.label === 'Löschen (2)'));
   assert.equal(act(page([]), 'send'), undefined, 'nothing chosen, nothing to send');
   assert.ok(act(page(['AL-001']), 'send'));
   const chosen = page(['AL-001']);

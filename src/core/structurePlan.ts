@@ -3,6 +3,7 @@ import { GenerationPlan, TemplateManifest } from './templateModels';
 import { validateManifest, validateTemplateInputs } from './manifestValidation';
 import { normalizeModules, objectTypesFromManifest, StructureOptions } from './alStructure';
 import { fail, pathKey, unique, validateRelativePath } from './templateValidation';
+import { L } from './locale';
 
 type DraftOperation = Omit<GenerationPlan['operations'][number], 'targetUri'>;
 export interface StructureDraft extends Omit<GenerationPlan, 'operations'> {
@@ -11,17 +12,17 @@ export interface StructureDraft extends Omit<GenerationPlan, 'operations'> {
 
 /** Read-only projection. No filesystem or URI dependencies, no approval, no writing. */
 export function planALStructure(context: ProjectContext, value: TemplateManifest, options: StructureOptions, gitignore: string): StructureDraft {
-  if (!context.scanComplete) fail('input', 'Strukturplanung benötigt einen vollständigen Scan; Analysefehler zuerst beheben.');
+  if (!context.scanComplete) fail('input', L('Strukturplanung benötigt einen vollständigen Scan; Analysefehler zuerst beheben.', 'Structure planning needs a complete scan; fix analysis errors first.'));
   const manifest = validateManifest(value);
-  if (manifest.id !== `al-${options.profile}`) fail('input', 'Profil und Manifest stimmen nicht überein.');
+  if (manifest.id !== `al-${options.profile}`) fail('input', L('Profil und Manifest stimmen nicht überein.', 'Profile and manifest do not match.'));
   const available = objectTypesFromManifest(manifest);
   const requested = options.objectTypes ?? available;
   const selected = normalizeModules(requested).map(type => {
     const canonical = available.find(item => pathKey(item) === pathKey(type));
-    if (!canonical) fail('input', 'Unbekannter Objekttyp; Typ aus dem Profil auswählen.');
+    if (!canonical) fail('input', L('Unbekannter Objekttyp; Typ aus dem Profil auswählen.', 'Unknown object type; choose a type from the profile.'));
     return canonical;
   });
-  if (options.profile === 'standard' && options.modules?.length) fail('input', 'Standardprofil unterstützt keine Module.');
+  if (options.profile === 'standard' && options.modules?.length) fail('input', L('Standardprofil unterstützt keine Module.', 'The standard profile does not support modules.'));
   const modules = normalizeModules(options.modules ?? []);
   const inputs = options.profile === 'modular' ? { MODULES: modules } : {};
   validateTemplateInputs(manifest, inputs);
@@ -29,7 +30,7 @@ export function planALStructure(context: ProjectContext, value: TemplateManifest
   for (const entry of context.existingEntries) {
     validateRelativePath(entry.relativePath);
     const key = pathKey(entry.relativePath);
-    if (existing.has(key)) fail('duplicate', 'Bestand enthält mehrdeutige Pfade (Groß-/Kleinschreibung).');
+    if (existing.has(key)) fail('duplicate', L('Bestand enthält mehrdeutige Pfade (Groß-/Kleinschreibung).', 'The existing project contains ambiguous paths (upper/lower case).'));
     existing.set(key, entry);
   }
   const directories: string[] = [];
@@ -54,16 +55,16 @@ export function planALStructure(context: ProjectContext, value: TemplateManifest
       const parent = parts.slice(0, i).join('/');
       const found = existing.get(pathKey(parent));
       if (found && (found.kind !== 'directory' || found.relativePath !== parent || !found.childrenKnown)) {
-        return { entryId: relativePath, relativePath, kind, action: 'conflict', reason: 'Übergeordnetes Ziel ist mehrdeutig, kein Verzeichnis, ein Symlink oder nicht vollständig gelesen.' };
+        return { entryId: relativePath, relativePath, kind, action: 'conflict', reason: L('Übergeordnetes Ziel ist mehrdeutig, kein Verzeichnis, ein Symlink oder nicht vollständig gelesen.', 'The parent target is ambiguous, not a directory, a symlink or not fully read.') };
       }
     }
     const found = existing.get(pathKey(relativePath));
     if (found) {
       const safe = found.kind === kind && found.relativePath === relativePath;
       return { entryId: relativePath, relativePath, kind, action: safe ? 'skip' : 'conflict',
-        reason: safe ? 'Vorhanden; bleibt unverändert.' : 'Bestand kollidiert mit Zielart, Schreibweise oder Symlink.' };
+        reason: safe ? L('Vorhanden; bleibt unverändert.', 'Present; stays unchanged.') : L('Bestand kollidiert mit Zielart, Schreibweise oder Symlink.', 'The existing entry collides with target type, spelling or symlink.') };
     }
-    return { entryId: relativePath, relativePath, kind, action: 'create', reason: 'Fehlt im analysierten Bestand.', ...(content !== undefined ? { content } : {}) };
+    return { entryId: relativePath, relativePath, kind, action: 'create', reason: L('Fehlt im analysierten Bestand.', 'Missing in the analysed project.'), ...(content !== undefined ? { content } : {}) };
   }
   for (const directory of directories) operations.push(operation(directory, 'directory'));
   for (const directory of directories) {
@@ -76,6 +77,6 @@ export function planALStructure(context: ProjectContext, value: TemplateManifest
     operations.push(operation(`${directory}/.gitkeep`, 'file', ''));
   }
   operations.push(operation('.gitignore', 'file', gitignore));
-  unique(operations.map(item => pathKey(item.relativePath)), 'Strukturziele');
+  unique(operations.map(item => pathKey(item.relativePath)), L('Strukturziele', 'Structure targets'));
   return { rootUri: context.rootUri, profileId: options.profile, manifests: [{ id: manifest.id, version: manifest.version }], operations };
 }

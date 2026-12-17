@@ -1,9 +1,10 @@
 import * as vscode from 'vscode';
+import { L } from '../core/locale';
 
 export function validateRootUri(uri: vscode.Uri): void {
   if (!uri.path.startsWith('/') || /[\x00\\]/.test(uri.path) || uri.path.split('/').some(part => part === '.' || part === '..') || uri.query || uri.fragment ||
       ['http', 'https', 'data', 'javascript', 'command', 'untitled', 'vscode'].includes(uri.scheme)) {
-    throw new Error('Ziel muss ein hierarchischer Ordner eines Dateisystem-Providers sein.');
+    throw new Error(L('Ziel muss ein hierarchischer Ordner eines Dateisystem-Providers sein.', 'The target must be a hierarchical folder of a file system provider.'));
   }
 }
 
@@ -15,10 +16,10 @@ export interface WorkspaceSelection {
 
 const defaultSelection: WorkspaceSelection = {
   folders: () => vscode.workspace.workspaceFolders ?? [],
-  pickFolder: () => vscode.window.showWorkspaceFolderPick({ placeHolder: 'AL-Zielordner zur Analyse auswählen' }),
+  pickFolder: () => vscode.window.showWorkspaceFolderPick({ placeHolder: L('AL-Zielordner zur Analyse auswählen', 'Select the AL target folder for analysis') }),
   pickDirectory: () => vscode.window.showOpenDialog({
     canSelectFiles: false, canSelectFolders: true, canSelectMany: false,
-    openLabel: 'AL-Zielordner analysieren', title: 'Ordner zur Projektanalyse auswählen'
+    openLabel: L('AL-Zielordner analysieren', 'Analyse AL target folder'), title: L('Ordner zur Projektanalyse auswählen', 'Select folder for project analysis')
   })
 };
 

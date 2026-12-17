@@ -19,6 +19,9 @@ exports.run = async function (extension) {
   const read = async (root, path) => Buffer.from(await io.readFile(at(root, path))).toString('utf8');
   const exists = async (root, path) => io.stat(at(root, path)).then(() => true, () => false);
 
+  // On Windows the installed package can be loaded twice (different spelling of the same path), so these
+  // imports set the language the way the extension does when it starts.
+  require('../../out/language');
   const { modularSpec } = require('../../out/core/architecture/presets');
   const { prepareCompletion } = require('../../out/generation/completeALProject');
   const { applyExistingProject } = require('../../out/generation/applyExistingProject');
@@ -91,12 +94,12 @@ exports.run = async function (extension) {
     // A file changed after the preview is left alone.
     await save('README.md', marked('noch neuer\n'));
     const raced = await applyDocumentUpdates(parent, updates.filter(item => item.path === 'README.md'), '2027-01-01');
-    assert.deepEqual([raced.written, raced.skipped.map(item => item.reason)], [[], ['Seit der Vorschau geändert.']]);
+    assert.deepEqual([raced.written, raced.skipped.map(item => item.reason)], [[], ['Changed since the preview.']]);
     const applied = await applyDocumentUpdates(parent, (await documentUpdates(parent, bundle)).filter(item => ['replace', 'append', 'conflict'].includes(item.action)), '2027-01-01');
     assert.deepEqual([...applied.written].sort(), ['AGENTS.md', 'README.md']);
     assert.equal(await read(parent, 'GETTING_STARTED.md'), edited);
     assert.match(await read(parent, 'AGENTS.md'), /^hand written rules[\s\S]*AL_STANDARD\.md/);
-    assert.match(await read(parent, UPDATE_LOG), /aktualisiert: `README.md`/);
+    assert.match(await read(parent, UPDATE_LOG), /(aktualisiert|updated): `README.md`/i);
     assert.ok(planDocumentUpdates);
 
     // The command itself: an already recorded project asks no questions and adds only what is missing.
@@ -127,7 +130,7 @@ exports.run = async function (extension) {
       vscode.window.showOpenDialog = async () => [base];
       vscode.window.showWarningMessage = async message => { messages.push(message); };
       assert.equal(await vscode.commands.executeCommand('alAgentura.completeProject'), undefined);
-      assert.match(messages.at(-1), /Keine app.json/);
+      assert.match(messages.at(-1), /Keine app.json|No app.json|no readable app.json/);
     } finally { ui.restore(); vscode.window.showErrorMessage = showError; vscode.window.showOpenDialog = dialog; }
     // Own AL code: starters arrive as inert templates, never as AL sources.
     const legacy = vscode.Uri.joinPath(base, 'Own', 'Own');

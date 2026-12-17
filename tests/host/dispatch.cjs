@@ -37,14 +37,14 @@ exports.run = async function () {
     await cockpit.act(pick('AL-002'));
     await cockpit.waitFor(() => /Codex/.test(action('send')?.label ?? ''), 'send button');
     await cockpit.act('send');
-    await cockpit.waitFor(has('Nicht übergeben'), 'dependency');
+    await cockpit.waitFor(has('Not handed over'), 'dependency');
     assert.equal(calls.length, 0);
 
     // A foreign error is named without repeating the prompt.
     await cockpit.act(pick('AL-001'));
     fail = true;
     await cockpit.act('send');
-    await cockpit.waitFor(has('nicht angenommen'), 'failure');
+    await cockpit.waitFor(has('did not accept'), 'failure');
     assert.ok(!has('foreign')(cockpit.page) && !has('Kontextpaket\\n')(cockpit.page));
     fail = false;
 
@@ -60,12 +60,12 @@ exports.run = async function () {
     // fsPath spells a Windows drive letter in lower case.
     assert.equal(calls[0].fileName, vscode.Uri.file(path.join(dir, 'TODO.md')).fsPath);
     assert.equal(fs.readFileSync(path.join(dir, 'TODO.md'), 'utf8'), todo, 'the hand-over changes no status');
-    assert.ok(rows().every(row => row.title.includes('an Codex')));
+    assert.ok(rows().every(row => /(an|to) Codex/.test(row.title)));
 
     // Sending the same ticket again needs a second, explicit click.
     await cockpit.act(pick('AL-001'));
     await cockpit.act('send');
-    await cockpit.waitFor(has('Gerade erst übergeben'), 'guard');
+    await cockpit.waitFor(has('Just handed over'), 'guard');
     assert.equal(calls.length, 1);
     await cockpit.act('send-again');
     await cockpit.waitFor(has('AL-001 → Codex'), 'again');

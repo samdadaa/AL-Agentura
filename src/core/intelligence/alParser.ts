@@ -1,3 +1,4 @@
+import { L } from '../locale';
 /** Best-effort header parser. Reports what the text shows; no semantics. */
 export interface AlObject {
   readonly type: string;
@@ -34,17 +35,17 @@ export function neutralize(source: string): { code: string; unterminated: boolea
 export function parseAl(source: string): AlParseResult {
   const { code, unterminated } = neutralize(source.replace(/^﻿/, ''));
   const uncertainties: string[] = [];
-  if (unterminated) uncertainties.push('Nicht geschlossener Blockkommentar.');
+  if (unterminated) uncertainties.push(L('Nicht geschlossener Blockkommentar.', 'Unclosed block comment.'));
   const bare = code.replace(/"[^"\n]*"/g, '""');
-  if (bare.split('{').length !== bare.split('}').length) uncertainties.push('Klammern sind unausgeglichen; Datei möglicherweise unvollständig.');
-  if (/^[ \t]*#(if|else|endif)\b/im.test(code)) uncertainties.push('Präprozessorzweige nicht ausgewertet.');
+  if (bare.split('{').length !== bare.split('}').length) uncertainties.push(L('Klammern sind unausgeglichen; Datei möglicherweise unvollständig.', 'Brackets are unbalanced; the file may be incomplete.'));
+  if (/^[ \t]*#(if|else|endif)\b/im.test(code)) uncertainties.push(L('Präprozessorzweige nicht ausgewertet.', 'Preprocessor branches not evaluated.'));
   const objects: AlObject[] = [], addIns: AlAddIn[] = [];
   // `page "X" = X,` inside a permission list names an object, it does not declare one.
   const headers = [...code.matchAll(HEADER)].filter(match => (match[2] !== undefined || match[3] !== undefined) &&
     !/^[ \t]*=/.test(code.slice(match.index + match[0].length)));
   for (const match of headers) {
     const type = match[1].toLowerCase(), line = code.slice(0, match.index).split('\n').length;
-    if (!match[3]) { uncertainties.push(`Zeile ${line}: ${type} ohne lesbaren Namen.`); continue; }
+    if (!match[3]) { uncertainties.push(L(`Zeile ${line}: ${type} ohne lesbaren Namen.`, `Line ${line}: ${type} without a readable name.`)); continue; }
     const name = unquote(match[3]);
     objects.push({ type, name, line, ...(match[2] !== undefined ? { id: Number(match[2]) } : {}), ...(match[4] ? { extends: unquote(match[4]) } : {}) });
     if (type === 'controladdin') {
@@ -55,6 +56,6 @@ export function parseAl(source: string): AlParseResult {
       addIns.push({ name, line, resources });
     }
   }
-  if (!headers.length && code.trim()) uncertainties.push('Kein AL-Objektkopf erkannt.');
+  if (!headers.length && code.trim()) uncertainties.push(L('Kein AL-Objektkopf erkannt.', 'No AL object header recognised.'));
   return { objects, addIns, uncertainties };
 }
