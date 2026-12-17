@@ -2,6 +2,8 @@ import * as vscode from 'vscode';
 import { IndexedProject, indexProject } from '../analysis/indexProject';
 import { moduleDocPath } from '../core/architecture/documents';
 import { inputFingerprint } from '../core/context/drift';
+import { relatedFiles } from '../analysis/relatedFiles';
+import { relevantObjects } from '../core/context/relevance';
 import { DocumentUpdate } from '../core/context/update';
 import { applyDocumentUpdates, UPDATE_LOG } from '../generation/updateDocuments';
 import { documentUpdates } from './drift';
@@ -69,7 +71,9 @@ async function makePackage(root: vscode.Uri, project: IndexedProject, ticket: Ti
   reference?: { readonly loaded: readonly string[] }): Promise<ContextPackage> {
   const documents = await readDocuments(root, project);
   const budget = vscode.workspace.getConfiguration('alAgentura', root).get<number>('context.budgetCharacters');
-  const value = buildContextPackage({ ticket, modules, documents, index: project.index, ...(budget ? { budget } : {}), ...(project.spec ? { spec: project.spec } : {}),
+  const entries = relevantObjects(`${ticket.title}\n${ticket.body}`, project.index.objects);
+  const related = await relatedFiles(root, entries);
+  const value = buildContextPackage({ ticket, modules, documents, index: project.index, related, ...(budget ? { budget } : {}), ...(project.spec ? { spec: project.spec } : {}),
     ...(reference ? { reference } : {}) });
   const ids = ticket.ids ?? [ticket.id];
   const packages = state.get<Packages>(STATE) ?? {};

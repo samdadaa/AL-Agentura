@@ -9,6 +9,9 @@ Status: vorgeschlagen (2026-12-17), Abnahme durch den Nutzer offen.
 - Das Kontextpaket nennt nur noch ticketbezogene Einstiegspunkte (`core/context/relevance.ts`).
 - Copilot wird auf die AL-Sprachwerkzeuge hingewiesen, wenn sie vorhanden sind.
 
+## Ergänzung 2026-12-17
+Der laufende AL-Sprachserver liefert Referenzen samt Subscribern in unter 0,1 s; das Kontextpaket fragt ihn nach den Nutzern der Einstiegsobjekte (`analysis/relatedFiles.ts`), ohne zweiten Prozess. Die Untersuchung zu Index und MCP ist pausiert, die Punkte oben sind damit vorläufig. Messwerte in `TODO_PROJECT_INTELLIGENCE.md`.
+
 ## Gründe (Messungen)
 - Lesen und Parsen dauern 22–106 ms (59–366 AL-Dateien). Ein Speicher brächte nichts, könnte aber veralten.
 - AL MCP: 1,3 GB RAM je Prozess, 37.203 Zeichen Tool-Definitionen, erste Suche 4–10 s. Die AL-Extension gibt Copilot dieselbe Suche bereits aus dem laufenden Sprachserver.

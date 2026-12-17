@@ -4,6 +4,8 @@
 
 - Context package: lists only the files and objects the ticket text points to (once each), a folder map and, for UI tickets, the ControlAddIn scripts, instead of up to 100 arbitrary objects and paths.
 - Copilot is pointed to the AL language tools when the AL extension provides them.
+- With the AL extension active, the package also names files that use the entry objects (callers, event subscribers, tests).
+- The prompt names the ticket's line so the ticket file need not be read as a whole; newly generated AGENTS.md files require less mandatory reading.
 
 ## 2.2.0 – unreleased
 

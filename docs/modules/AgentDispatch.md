@@ -48,3 +48,5 @@ Messung mit drei Beispieltickets und Dokumenten aus diesem Repository: manuelles
 ## Kontextauswahl (ADR 0012)
 
 `core/context/relevance.ts` wählt ohne KI: genannte Pfade, Objektnamen und IDs, seltene Wörter aus Name und Dateiname. Die Liste ist ausdrücklich unvollständig; der Agent sucht von dort aus weiter. Mit gewählten Modulen bleibt der Modulumfang maßgeblich. Deutsche Tickettexte ohne gemeinsame Begriffe mit englischen Objektnamen ergeben nur die Ordnerübersicht.
+
+`analysis/relatedFiles.ts` fragt den laufenden AL-Sprachserver (Reference Provider) nach Nutzern von höchstens 8 Einstiegsobjekten, längstens 4 s. Ohne aktive AL-Extension oder bei noch startendem Server enthält das Paket weniger oder keine Einträge.

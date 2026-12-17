@@ -2,6 +2,8 @@
 import { IndexedObject } from '../intelligence/index';
 
 export const MAX_RELEVANT = 15;
+/** A file that uses entry objects, and which ones. */
+export interface RelatedFile { readonly file: string; readonly uses: readonly string[] }
 /** A word that occurs in more than this share of all objects (a prefix such as "SW") says nothing. */
 const COMMON = 0.2;
 

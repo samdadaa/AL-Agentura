@@ -470,7 +470,7 @@ class TicketFlow implements Flow {
       const loaded = await this.loadedInstructions(agent);
       const made = await agentPackage(this.dispatch.extensionUri, this.root, this.file, chosen, this.state, loaded);
       if (!made) throw new DispatchError('Das Kontextpaket konnte nicht erstellt werden: Die Ticketauswahl hat sich geändert.');
-      const prompt = `${made.text}\n${workingRules(chosen.length > 1, this.file, agentAlTools(agent))}`;
+      const prompt = `${made.text}\n${workingRules(chosen.length > 1, this.file, agentAlTools(agent), { tickets: selection.tickets, loaded })}`;
       const result = await this.dispatch.agents.send(agent.id, { prompt, root: this.root,
         file: vscode.Uri.joinPath(this.root, ...this.file.split('/')), line: selection.tickets[0].line });
       const now = Date.now();

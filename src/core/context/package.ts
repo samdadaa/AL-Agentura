@@ -5,7 +5,7 @@ import { describeMeasurement, Measurement, measure } from './measure';
 import { ProjectIndex } from '../intelligence/index';
 import { gatesFor } from '../quality/gates';
 import { AL_STANDARD_PATH, relevantGuidelines } from '../guidelines';
-import { folderMap, MAX_RELEVANT, relevantObjects } from './relevance';
+import { folderMap, MAX_RELEVANT, RelatedFile, relevantObjects } from './relevance';
 import { Ticket } from './ticket';
 
 export const DEFAULT_BUDGET = 60000;
@@ -16,6 +16,8 @@ export interface ContextInput {
   readonly documents: Readonly<Record<string, string>>;
   readonly index: ProjectIndex;
   readonly spec?: ArchitectureSpec;
+  /** Users of the entry objects, as reported by the AL language service. */
+  readonly related?: readonly RelatedFile[];
   /** Budget in characters. */
   readonly budget?: number;
   /**
@@ -148,10 +150,12 @@ export function buildContextPackage(input: ContextInput): ContextPackage {
   };
   const scripts = [...new Set(index.addIns.flatMap(addIn => addIn.resources.filter(item => item.exists && /\.js$/i.test(item.path))
     .map(item => { const app = index.objects.find(object => object.file === addIn.file)?.app; return app ? `${app}/${item.path}` : item.path; })))].slice(0, 20);
+  const related = (input.related ?? []).filter(item => !sourcePaths.includes(item.file));
   const map = folders.length ? [] : folderMap(all);
   sections.push([folders.length ? '## Gezielt lesen (Pfade, Inhalt nicht kopiert)' : '## Einstiegspunkte (aus dem Tickettext; Inhalt nicht kopiert)', '',
     ...(folders.length ? [] : ['Unvollständig: Von hier aus auch Aufrufer, verwendete Objekte, Oberfläche und Tests prüfen, auch in anderen Ordnern.', '']),
     ...(sourcePaths.length ? sourcePaths.map(entry) : [folders.length ? '- Keine Quelldateien zugeordnet.' : '- Kein Objekt eindeutig zugeordnet; gezielt suchen.']),
+    ...(related.length ? ['', '### Verwendet Einstiegsobjekte (laut AL-Sprachdienst)', ...related.map(item => `- ${item.file} (nutzt ${item.uses.map(name => `"${name}"`).join(', ')})`)] : []),
     ...(addInUi && scripts.length ? ['', '### Oberfläche (ControlAddIn-Skripte)', ...scripts.map(path => `- ${path}`)] : []),
     ...(map.length ? ['', '### AL-Ordner (Anzahl Dateien)', ...map.map(line => `- ${line}`)] : []),
     ...(tests.length ? ['', '### Tests', ...tests.map(path => `- ${path}`)] : []),

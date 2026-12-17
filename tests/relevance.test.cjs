@@ -48,3 +48,16 @@ test('AL tools are named only when the agent has them', () => {
   assert.doesNotMatch(workingRules(false, 'TODO.md'), /al_symbol/);
   assert.match(workingRules(false, 'TODO.md', ['al_symbolsearch']), /al_symbolsearch/);
 });
+
+test('Users reported by the language service are listed once, apart from the entry points', () => {
+  const value = buildContextPackage({ ticket: { id: 'T-1', title: 'Role Center', body: '', modules: [] }, modules: [], documents: {}, index,
+    related: [{ file: files[0], uses: ['SW Role Center'] }, { file: files[1], uses: ['SW Role Center'] }] });
+  assert.match(value.text, /Verwendet Einstiegsobjekte[\s\S]*- src\/Assets\/SWFASetup\.Table\.al \(nutzt "SW Role Center"\)/);
+  assert.equal(value.text.split(files[1]).length, 2);
+});
+
+test('The working rules name the ticket line instead of asking to read the whole file', () => {
+  const text = workingRules(false, 'TODO.md', [], { tickets: [{ id: 'T-7', line: 41 }], loaded: ['AGENTS.md'] });
+  assert.match(text, /nicht als Ganzes lesen.*T-7 ab Zeile 42/);
+  assert.match(text, /nicht erneut lesen: AGENTS\.md/);
+});
