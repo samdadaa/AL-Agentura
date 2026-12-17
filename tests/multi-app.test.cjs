@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { diskVscode, withVscode } = require('./helpers/diskVscode.cjs');
+const { diskVscode, withVscode, uriPath } = require('./helpers/diskVscode.cjs');
 
 const repo = path.resolve(__dirname, '..');
 function tree(files) {
@@ -23,7 +23,7 @@ const codeunit = name => `codeunit 50100 "${name}"\n{\n}\n`;
 /** Both ways a package is made: the panel flow (copied to the clipboard) and the hand-over to an agent. */
 async function packages(folders, opened, loaded = []) {
   const stub = diskVscode(folders);
-  stub.vscode.window.picked = stub.vscode.workspace.workspaceFolders.find(folder => folder.uri.path === opened);
+  stub.vscode.window.picked = stub.vscode.workspace.workspaceFolders.find(folder => folder.uri.path === uriPath(opened));
   const [context] = withVscode(stub.vscode, [path.join(repo, 'out/commands/context.js')]);
   const data = new Map();
   const state = { get: key => data.get(key), update: async (key, value) => { data.set(key, value); } };
@@ -55,7 +55,7 @@ test('An app folder with its own tickets inherits the shared rules and harness o
     for (const file of ['- AGENTS.md', '- docs/engineering/AL_STANDARD.md', '- docs/CONVENTIONS.md']) assert.ok(text.includes(file), file);
     assert.match(text, /relativ zum Projektstamm[^\n]*gewählter Ordner: `App\/`/);
     assert.match(text, /Harness liegt im Projektstamm[\s\S]*node harness\/run\.mjs/);
-    assert.ok(!text.includes(root), 'no absolute local path');
+    assert.ok(!text.includes(root) && !text.includes(uriPath(root)), 'no absolute local path');
   }
   assert.equal(agent.ticketFile, 'App/TODO.md');
 });
