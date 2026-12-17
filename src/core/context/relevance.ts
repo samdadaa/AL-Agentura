@@ -28,6 +28,7 @@ export function relevantObjects(text: string, objects: readonly IndexedObject[],
     if (lower.includes(file)) score += 100;
     else if (named.some(path => `/${file}`.includes(`/${path}/`))) score += 20;
     if (object.name.length >= 6 && lower.includes(object.name.toLowerCase())) score += 50;
+    if (object.extends && object.extends.length >= 4 && new RegExp(`\\b${object.extends.toLowerCase().replace(/[^a-z0-9 ]/g, '.')}\\b`).test(lower)) score += 30;
     if (object.id !== undefined && new RegExp(`\\b${object.type}\\s+${object.id}\\b`).test(lower)) score += 50;
     const hits = [...own].filter(word => wanted.has(word) && rare(word));
     // Rare words count more; one common domain word alone ranks low but is still a lead.

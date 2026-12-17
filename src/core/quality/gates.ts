@@ -16,12 +16,19 @@ export interface Gate {
   readonly timeoutSeconds?: number;
   readonly sandbox?: { readonly type: string; readonly name: string };
   readonly hint?: string;
+  /** Without this a gate always applies. With `--since` the runner skips it when no changed file matches. */
+  readonly appliesTo?: { readonly paths: string; readonly content?: string };
 }
 export interface HarnessConfig { readonly schemaVersion: 1; readonly allowedExecutables: readonly string[]; readonly gates: readonly Gate[]; }
 
 const builtin = (id: string, title: string, scope: string, required = true): Gate => ({ id, title, type: 'builtin', check: id, required, scope });
 const manual = (id: string, title: string, rules: string): Gate => ({ id, title, type: 'manual', required: true, scope: 'ControlAddIn',
-  hint: `Nach ${rules} prüfen und in harness/evidence/manual.json mit Fingerprint festhalten.` });
+  hint: `Nach ${rules} prüfen und in harness/evidence/manual.json mit Fingerprint festhalten.`, appliesTo: id === 'bc-permissions' ? RIGHTS_CHANGE : UI_CHANGE });
+
+const UI_CHANGE = { paths: '\\.(js|mjs|css|html?)$|controladdin|bridge|(^|/)ui/', content: '\\b(controladdin|usercontrol)\\b' };
+const RIGHTS_CHANGE = { paths: `${UI_CHANGE.paths}|permission|entitlement`, content: '\\b(controladdin|usercontrol|permissionset|permissions)\\b' };
+/** Anything the compiler or the tests read; documentation alone does not need them. */
+const CODE_CHANGE = { paths: '\\.(al|json|xlf|rdl|rdlc|docx|xlsx|app|ruleset)$|(^|/)\\.vscode/' };
 
 /** Selected capabilities decide which gates exist; nothing is configured as passing by default. */
 export function gatesFor(spec: ArchitectureSpec): HarnessConfig {
@@ -50,7 +57,7 @@ export function gatesFor(spec: ArchitectureSpec): HarnessConfig {
     const caches = [at('.alpackages'), ...(app.dependsOn?.length ? ['.output/build'] : [])].join(',');
     const compile = (folder: string) => ['dotnet', '${al:alc}', `/project:${root}`, `/packagecachepath:${caches}`, `/out:.output/${folder}/${app.id}.app`];
     const dependsOn = (app.dependsOn ?? []).map(id => `al-build-${id}`);
-    const common = { type: 'command' as const, required: true, scope: `App ${app.id}`, requiresPaths: [at('app.json'), at('.alpackages')], timeoutSeconds: 900,
+    const common = { type: 'command' as const, required: true, appliesTo: CODE_CHANGE, scope: `App ${app.id}`, requiresPaths: [at('app.json'), at('.alpackages')], timeoutSeconds: 900,
       hint: 'AL Language installieren und Symbole laden; „AL Agent: Check Readiness“ zeigt, was fehlt.' };
     gates.push({ ...common, id: `al-build-${app.id}`, title: `AL-Build ${app.name}`, kind: 'compiler', command: compile('build'), ...(dependsOn.length ? { dependsOn } : {}) });
     const cops = ['CodeCop', 'UICop', ...(test ? [] : spec.distribution === 'pte' ? ['PerTenantExtensionCop'] : spec.distribution === 'appsource' ? ['AppSourceCop'] : [])];
@@ -59,14 +66,14 @@ export function gatesFor(spec: ArchitectureSpec): HarnessConfig {
     builds.push(`al-build-${app.id}`);
   }
   if (spec.features.includes('test-app')) {
-    gates.push({ id: 'al-tests', title: 'AL-Tests in Sandbox', type: 'command', kind: 'test', required: true, scope: 'Test-App', command: null,
+    gates.push({ id: 'al-tests', title: 'AL-Tests in Sandbox', type: 'command', kind: 'test', required: true, appliesTo: CODE_CHANGE, scope: 'Test-App', command: null,
       ...(builds.length ? { dependsOn: builds } : {}), sandbox: { type: 'Sandbox', name: 'YOUR_SANDBOX_NAME' }, timeoutSeconds: 1800,
       hint: 'Verifizierte Sandbox benennen und einen nachgewiesenen Testbefehl eintragen. Keine automatische Publikation.' });
   }
   if (addIn) {
-    gates.push({ ...builtin('js-syntax', 'JavaScript-Syntax', 'ControlAddIn'), timeoutSeconds: 120 }, builtin('bridge', 'AL-JS-Bridge-Vertrag', 'ControlAddIn'));
+    gates.push({ ...builtin('js-syntax', 'JavaScript-Syntax', 'ControlAddIn'), timeoutSeconds: 120, appliesTo: UI_CHANGE }, { ...builtin('bridge', 'AL-JS-Bridge-Vertrag', 'ControlAddIn'), appliesTo: UI_CHANGE });
     if (spec.features.includes('ui-tests') && interactive) {
-      gates.push({ id: 'ui-mock', title: 'UI-, Bridge- und CSS-Tests (Mock)', type: 'command', required: true, scope: 'ControlAddIn',
+      gates.push({ id: 'ui-mock', title: 'UI-, Bridge- und CSS-Tests (Mock)', type: 'command', required: true, scope: 'ControlAddIn', appliesTo: UI_CHANGE,
         command: ['node', '--test', 'harness/ui/core.test.mjs', 'harness/ui/ui.test.mjs', 'harness/ui/css.test.mjs'], timeoutSeconds: 300 });
     }
     gates.push(manual('ui-theme', 'Theme und Kontrast', 'CA-02'), manual('bc-bridge-lifecycle', 'Bridge-Lifecycle im BC-Client', 'CA-10'),

@@ -27,8 +27,8 @@ export function readinessPage(readiness: Readiness, folder: string): Page {
 }
 
 /* ---------- Quality Gates ---------- */
-const GATE_TONE: Record<GateStatus, Tone> = { pass: 'ok', fail: 'error', blocked: 'warn', skipped: 'muted', cancelled: 'muted' };
-const GATE_WORD: Record<GateStatus, string> = { pass: 'bestanden', fail: 'fehlgeschlagen', blocked: 'blockiert', skipped: 'übersprungen', cancelled: 'abgebrochen' };
+const GATE_TONE: Record<GateStatus, Tone> = { pass: 'ok', fail: 'error', blocked: 'warn', skipped: 'muted', cancelled: 'muted', not_applicable: 'muted' };
+const GATE_WORD: Record<GateStatus, string> = { pass: 'bestanden', fail: 'fehlgeschlagen', blocked: 'blockiert', skipped: 'übersprungen', cancelled: 'abgebrochen', not_applicable: 'nicht anwendbar' };
 const KINDS: Record<string, string> = { text: 'Textprüfung', symbols: 'Symbole', compiler: 'Compiler', analyzer: 'Analyzer', test: 'Tests', command: 'Befehl', manual: 'manuell' };
 
 export function gatesConfirmPage(folder: string, commands: readonly string[], note?: string): Page {
@@ -55,7 +55,7 @@ export function gatesRunningPage(folder: string): Page {
 export function gatesResultPage(report: GateReport): Page {
   const results = sortedResults(report);
   const count = (status: GateStatus) => results.filter(item => item.status === status).length;
-  const chips: Cell[] = (['pass', 'fail', 'blocked', 'skipped', 'cancelled'] as const).filter(status => count(status) > 0).map(status => ({ text: `${count(status)} ${GATE_WORD[status]}`, tone: GATE_TONE[status] }));
+  const chips: Cell[] = (['pass', 'fail', 'blocked', 'skipped', 'cancelled', 'not_applicable'] as const).filter(status => count(status) > 0).map(status => ({ text: `${count(status)} ${GATE_WORD[status]}`, tone: GATE_TONE[status] }));
   const withFile = results.map((result, index) => ({ result, index })).filter(item => item.result.file && item.result.status !== 'pass');
   const note = (result: GateResult) => [result.reason, result.status === 'pass' ? undefined : result.next].filter(Boolean).join(' · ');
   const missing = report.notExecutedRequired?.length ? report.notExecutedRequired : undefined;

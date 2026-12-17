@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Kontextpaket: bestätigt betroffene Base-App-Objekte und verbindende Events über den laufenden AL-Sprachdienst; Unbestätigtes bleibt gekennzeichnet.
+- Much smaller context packages: the manual package names documents instead of embedding them; standard test and approval checklists no longer select rule topics; ticked items are summarised; untouched placeholder documents are left out; gates appear once.
+- German business terms name the likely Base Application objects; a blocked ticket and ticked items without matching code are pointed out.
+- Newly generated AGENTS.md: initialisation only when asked for; a context package replaces the general mandatory reading.
 - Context package: lists only the files and objects the ticket text points to (once each), a folder map and, for UI tickets, the ControlAddIn scripts, instead of up to 100 arbitrary objects and paths.
 - Copilot is pointed to the AL language tools when the AL extension provides them.
 - With the AL extension active, the package also names files that use the entry objects (callers, event subscribers, tests).

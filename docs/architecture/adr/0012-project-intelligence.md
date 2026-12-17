@@ -12,6 +12,14 @@ Status: vorgeschlagen (2026-12-17), Abnahme durch den Nutzer offen.
 ## Ergänzung 2026-12-17
 Der laufende AL-Sprachserver liefert Referenzen samt Subscribern in unter 0,1 s; das Kontextpaket fragt ihn nach den Nutzern der Einstiegsobjekte (`analysis/relatedFiles.ts`), ohne zweiten Prozess. Die Untersuchung zu Index und MCP ist pausiert, die Punkte oben sind damit vorläufig. Messwerte in `TODO_PROJECT_INTELLIGENCE.md`.
 
+## Ergänzung 2026-12-17: Standardobjekte aus dem laufenden AL-Sprachdienst
+
+Das Kontextpaket prüft die aus den Ticketbegriffen abgeleiteten Base-App-Objekte über die `al-preview`-Ansicht der AL-Extension (nur Tabellen und Seiten mit bekannter Nummer). Bestätigt ist ein Objekt nur bei passendem Objektkopf; genannt werden höchstens drei Events, die es mit einem anderen Ticketobjekt verbinden. Alles andere bleibt als „nicht bestätigt“ gekennzeichnet. Es wird nichts gespeichert oder geschrieben, kein Prozess gestartet; im Speicher bleiben nur Event-Signaturen (30 Minuten).
+
+Grenzen: Die App muss in einem Workspace-Ordner mit `app.json` liegen; der erste Zugriff auf große Objekte dauert 10–36 s (Wartezeit im Paket höchstens 5 s); die Nummernliste ist bewusst klein; `al-preview` ist keine dokumentierte Schnittstelle der AL-Extension und kann sich ändern (dann: „nicht bestätigt“).
+
+**Kein eigener MCP-Server:** Was das Paket braucht, liefern die VS-Code-Provider des ohnehin laufenden Sprachdienstes. Ein eigener Server brächte Tool-Definitionen in jede Anfrage, Einrichtung je Agent und einen weiteren Prozess, ohne nachgewiesenen Vorteil. Verworfen ebenso: persistenter Index und Workspace-Symbolsuche (findet `Item`/`Sales Line` nicht). Kein neuer Agenten-Benchmark ohne Freigabe.
+
 ## Gründe (Messungen)
 - Lesen und Parsen dauern 22–106 ms (59–366 AL-Dateien). Ein Speicher brächte nichts, könnte aber veralten.
 - AL MCP: 1,3 GB RAM je Prozess, 37.203 Zeichen Tool-Definitionen, erste Suche 4–10 s. Die AL-Extension gibt Copilot dieselbe Suche bereits aus dem laufenden Sprachserver.

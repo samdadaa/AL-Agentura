@@ -50,3 +50,7 @@ Messung mit drei Beispieltickets und Dokumenten aus diesem Repository: manuelles
 `core/context/relevance.ts` wählt ohne KI: genannte Pfade, Objektnamen und IDs, seltene Wörter aus Name und Dateiname. Die Liste ist ausdrücklich unvollständig; der Agent sucht von dort aus weiter. Mit gewählten Modulen bleibt der Modulumfang maßgeblich. Deutsche Tickettexte ohne gemeinsame Begriffe mit englischen Objektnamen ergeben nur die Ordnerübersicht.
 
 `analysis/relatedFiles.ts` fragt den laufenden AL-Sprachserver (Reference Provider) nach Nutzern von höchstens 8 Einstiegsobjekten, längstens 4 s. Ohne aktive AL-Extension oder bei noch startendem Server enthält das Paket weniger oder keine Einträge.
+
+## Verdichtung
+
+`core/context/focus.ts`: Gegenstand ohne Standard-Checklisten, Ticketverdichtung, Begriffsglossar, Widersprüche. `core/context/documents.ts`: unveränderte erzeugte Dokumente mit offenen Platzhaltern werden nicht genannt. Beide gelten für Dispatch und manuelles Paket.

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // AL Agentura quality gate runner (contract version 1). No dependencies.
-// Usage: node harness/run.mjs [--root DIR] [--gate ID]... [--static|--build|--automated] [--list] [--json] [--evidence] [--status] [--doctor]
+// Usage: node harness/run.mjs [--root DIR] [--gate ID]... [--static|--build|--automated] [--since COMMIT] [--list] [--json] [--evidence] [--status] [--doctor]
 // Exit: 0 all required gates pass, 1 a gate failed, 2 required gate blocked/skipped, 3 cancelled, 4 configuration error.
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -442,9 +442,32 @@ export function loadConfig(root, file = 'harness/harness.config.json') {
   return config;
 }
 
+/** Files changed since a commit, including uncommitted and new ones. Undefined: unknown, so every gate applies. */
+export function changedFiles(root, since) {
+  if (!since || !/^[\w][\w./~^-]*$/.test(since)) return undefined;
+  const git = args => spawnSync('git', ['-C', root, '-c', 'core.quotepath=false', ...args], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+  const diff = git(['diff', '--name-only', '--no-renames', '--relative', since, '--']), added = git(['ls-files', '--others', '--exclude-standard']);
+  if (diff.status !== 0 || added.status !== 0) return undefined;
+  return [...new Set(`${diff.stdout}\n${added.stdout}`.split('\n').filter(file => file && !file.startsWith('harness/evidence/')))];
+}
+
+/** Only a gate that states its own rule can become not applicable; every doubt keeps it applicable. */
+export function applies(root, gate, changed) {
+  if (!gate.appliesTo || !changed?.length || changed.includes('harness/harness.config.json')) return true;
+  try {
+    const paths = new RegExp(gate.appliesTo.paths, 'i'), content = gate.appliesTo.content && new RegExp(gate.appliesTo.content, 'i');
+    return changed.some(file => {
+      if (paths.test(file)) return true;
+      if (!content || !/\.al$/i.test(file)) return false;
+      // A deleted or unreadable AL file cannot be judged.
+      try { return content.test(stripAl(read(root, file))) || fs.statSync(path.join(root, file)).size > TEXT_LIMIT; } catch { return true; }
+    });
+  } catch { return true; }
+}
+
 export function overall(results) {
   // A required gate outside the chosen scope keeps its required flag; it just is not part of this run's verdict.
-  const required = results.filter(r => r.required && !r.excluded);
+  const required = results.filter(r => r.required && !r.excluded && r.status !== 'not_applicable');
   if (results.some(r => r.status === 'cancelled')) return 'cancelled';
   if (results.some(r => r.status === 'fail' && r.required)) return 'fail';
   return required.length && required.every(r => r.status === 'pass') ? 'pass' : 'blocked';
@@ -457,14 +480,19 @@ const SCOPES = { static: ['text', 'command'], build: ['text', 'command', 'symbol
  * scope 'automated': manual gates stay listed as open but do not count (CI).
  * scope 'build' adds nothing that needs a sandbox; 'static' needs no AL tools at all.
  */
-export async function run(root, { gates = [], automated = false, scope = automated ? 'automated' : 'all', signal = new AbortController().signal } = {}) {
+export async function run(root, { gates = [], automated = false, scope = automated ? 'automated' : 'all', since, signal = new AbortController().signal } = {}) {
   const config = loadConfig(root);
   for (const id of gates) if (!config.gates.some(g => g.id === id)) throw new Error(`Unbekanntes Gate: ${id}`);
   const results = [];
   const context = { signal, results, fingerprint: fingerprint(root) };
+  const changed = changedFiles(root, since);
   for (const gate of config.gates) {
     const base = { id: gate.id, title: gate.title || gate.id, kind: kindOf(gate), scope: gate.scope || 'Projekt', required: gate.required };
     if (signal.aborted) { results.push({ ...base, status: 'cancelled', reason: 'Abgebrochen.', durationMs: 0 }); continue; }
+    if (!applies(root, gate, changed)) {
+      results.push({ ...base, status: 'not_applicable', reason: `Keine passende Änderung seit ${since} (${changed.length} geänderte Dateien).`, durationMs: 0 });
+      continue;
+    }
     const outside = gate.type === 'manual' ? scope !== 'all' && 'Manuelle Prüfung; separat nachzuweisen.'
       : SCOPES[scope] && !SCOPES[scope].includes(kindOf(gate)) && `Nicht Teil des Laufs „${scope}“; damit nicht nachgewiesen.`;
     if (outside) { results.push({ ...base, excluded: true, status: 'skipped', reason: outside, durationMs: 0 }); continue; }
@@ -478,6 +506,7 @@ export async function run(root, { gates = [], automated = false, scope = automat
   const revision = fingerprint(root);
   return { contractVersion: CONTRACT_VERSION, date: new Date().toISOString(), node: process.version, platform: process.platform,
     fingerprint: context.fingerprint, stale: revision !== context.fingerprint, status: overall(results) === 'pass' && revision !== context.fingerprint ? 'blocked' : overall(results), scope,
+    ...(since ? { since, changesKnown: changed !== undefined } : {}),
     notExecutedRequired: results.filter(r => r.required && r.status === 'skipped').map(r => r.id), results };
 }
 
@@ -498,12 +527,13 @@ async function main(argv) {
   const abort = new AbortController();
   for (const name of ['SIGINT', 'SIGTERM']) process.on(name, () => abort.abort());
   const scope = argv.includes('--static') ? 'static' : argv.includes('--build') ? 'build' : argv.includes('--automated') ? 'automated' : 'all';
-  const report = await run(root, { gates: option('--gate'), scope, signal: abort.signal });
+  const report = await run(root, { gates: option('--gate'), scope, since: option('--since')[0], signal: abort.signal });
   if (argv.includes('--evidence')) fs.writeFileSync(evidenceFile(root), JSON.stringify(report, null, 2) + '\n');
   if (argv.includes('--json')) console.log(JSON.stringify(report));
   else {
     for (const r of report.results) console.log(`${r.status.toUpperCase().padEnd(9)} ${r.id} [${r.required ? 'Pflicht' : 'optional'}]: ${r.reason}${r.file ? ` [${r.file}]` : ''}${r.status !== 'pass' && r.next ? ` → ${r.next}` : ''}`);
     console.log(`\nGesamt: ${report.status}; Fingerprint ${report.fingerprint.slice(0, 12)}`);
+    if (report.changesKnown === false) console.log(`Änderungen seit „${report.since}“ nicht ermittelbar; alle Prüfungen gelten als anwendbar.`);
     if (report.notExecutedRequired.length) console.log(`Nicht ausgeführte Pflichtprüfungen (${report.notExecutedRequired.length}): ${report.notExecutedRequired.join(', ')}. Das Ergebnis gilt nur für die ausgeführten Prüfungen.`);
   }
   return exitCode(report.status);

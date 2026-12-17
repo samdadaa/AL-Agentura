@@ -28,19 +28,18 @@ const index = buildProjectIndex({ complete: true, files, apps: [{ path: '' }], m
   alSources: [{ path: files[0], text: 'table 1 "SW FA Setup"\n{}' }, { path: files[1], text: 'page 3 "SW Role Center"\n{}' }] });
 const build = (title, body) => buildContextPackage({ ticket: { id: 'T-1', title, body, modules: [] }, modules: [], documents: {}, index });
 
-test('The package lists only related files, once each, and a folder map', () => {
+test('The package lists only related files, once each', () => {
   const value = build('Role Center', 'Neue Kachel.');
   assert.deepEqual(value.sourcePaths, ['src/UI/SWRoleCenter.Page.al']);
   assert.equal(value.text.split('src/UI/SWRoleCenter.Page.al').length, 2);
   assert.match(value.text, /page 3 "SW Role Center"/);
-  assert.match(value.text, /- src\/Assets\/ \(1\)/);
   assert.doesNotMatch(value.text, /SWFASetup/);
 });
 
 test('A ticket that names nothing gets a starting point instead of an arbitrary list', () => {
   const value = build('Allgemein', 'Aufräumen.');
   assert.deepEqual(value.sourcePaths, []);
-  assert.match(value.text, /Kein Objekt eindeutig zugeordnet/);
+  assert.match(value.text, /Kein vorhandenes Objekt/);
   assert.deepEqual(folderMap(['a/b/c/d.al', 'a/b/c/e.al', 'x.al']), ['a/b/c/ (2)', './ (1)']);
 });
 

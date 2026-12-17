@@ -5,13 +5,17 @@ Branch `feature/project-intelligence-mcp` (Basis `0dc5f90`, inkl. Agent Dispatch
 
 ## Handover
 
-- **Status: PAUSIERT (2026-12-17) auf Nutzerauftrag.** Vorrang hat die Optimierung der Instruction- und Kontextarchitektur (Auftrag angekündigt, Text noch nicht erhalten). Danach Microsoft AL Language Services, Indexierung und MCP auf dieser Basis fortsetzen.
-- **Zuletzt abgeschlossen:** Provider-Messung (PI-002), Aufrufer/Subscriber im Paket (PI-023), Ticketzeile im Prompt und schlankere Pflichtlektüre (PI-024, Wirkung ungemessen).
-- **Zuletzt erfolgreich:** `CI=1 npm run verify`, aktuelles VS Code, macOS (Exit 0, 188 Unit-Tests). VS Code 1.90.2 und Windows für diesen Stand nicht ausgeführt.
-- **Noch nicht validiert:** Wirkung von PI-024; Implementierungsvergleich A/B (abgebrochen); `relatedFiles` mit dem auf 4 s gekürzten Limit gegen den echten Server (geprüft mit 6 s); Copilot.
-- **Fehler/Blockaden:** keine. Ungeklärt: ein Codex-Lauf der Variante A setzte das Ticket auf „blockiert“.
-- **Git:** Zwischenstände lokal committet, kein Push, kein Merge.
-- **Nächster Schritt:** den neuen Auftrag zur Instruction-/Kontextarchitektur lesen; PI-024 darin aufnehmen statt neu zu bauen.
+- **Auftrag (2026-12-17, Fortsetzung):** Abschnitt „Fortsetzung“ am Ende; Priorität Instructions → Kontext → Gates → AL-Sprachdienste → Lightweight → MCP.
+- **Zuletzt abgeschlossen:** CE-011–013, QG-001–003 (199 Unit-Tests, `npm run verify` bestanden).
+- **PI-025/026 umgesetzt:** `analysis/standardObjects.ts` + `core/context/standard.ts`. Echter Sprachdienst (synthetisches Projekt): 1. Versuch 5-s-Grenze, nach 9 s 4/4 Objekte bestätigt, Wiederholung 1 ms; über `.code-workspace` (Ordner `App`) 0,2 s.
+- **Grenze:** Liegt die App in einem Unterordner, der nicht selbst Workspace-Ordner ist, lädt der Sprachdienst sie nicht; das Paket meldet dann „nicht bestätigt“.
+- **PI-027:** kein eigener MCP-Server (ADR 0012, Ergänzung 2026-12-17).
+- **PI-028:** Szenarien in `tests/context-providers.test.cjs` (Provider fehlt/scheitert, Symbole fehlen, mehrere AL-Projekte; mit Attrappen, kein Nachweis echter Integration). `CI=1 npm run verify` (aktuelles VS Code, macOS): Exit 0, 204/204. Keine Projekt-, MCP- oder Indexdateien geschrieben.
+- **Status:** Zur Prüfung. Alles seit `f70a494` ist nicht committet.
+- **Nicht geprüft:** VS Code 1.90.2, Windows, echter Agentenlauf mit dem neuen Paket, Standardobjekt-Bestätigung an einem echten Projekt.
+- **Offen:** CE-010 (Agentenlauf, nur mit Freigabe).
+- **Git:** CE- und Folgeänderungen nicht committet (kein Auftrag); letzter Commit `f70a494`.
+- **Zuletzt erfolgreich:** `CI=1 npm run verify` (Exit 0, 193 Unit-Tests) vor Beginn der Fortsetzung.
 
 ## Messungen (2026-12-17, macOS arm64, AL-Extension 18.1.2842859)
 
@@ -89,3 +93,49 @@ Der gespeicherte Stand „22–106 ms“ ist nur ein Datei-/Objektindex: `app.js
 ## Offene Fragen
 
 Keine.
+
+## Adaptive Context Engineering & Instruction Optimization
+
+Regressionsbeispiel: ein reales Projekt, Ticket AL-004 (nur gelesen). Ursachen:
+manuelles Paket bettet alle Dokumente ein; Standard-Checklisten lösen Themenregeln aus; leere erzeugte Dokumente werden mitgegeben;
+Gates doppelt; AGENTS.md verlangt je Sitzung `AGENT_START.md` und damit erneut alles; keine Einstiegspunkte bei deutschen Begriffen.
+
+- [x] CE-001 Ausgangswert messen. Akzeptanz: Zeichen und Dokumentzahl vorher/nachher.
+- [x] CE-002 Themenauswahl ohne Standard-Checklisten; Belege/Übernahme erkennen. Akzeptanz: keine sicherheitsrelevante Regel entfällt bei passendem Anforderungstext.
+- [x] CE-003 Ticket verdichten. Akzeptanz: jede offene Zeile wörtlich; Erledigtes einmal kurz.
+- [x] CE-004 Leere erzeugte Dokumente weglassen. Akzeptanz: von Hand geänderte bleiben immer.
+- [x] CE-005 Gates einmal, aufgabenbezogen. Akzeptanz: keine Pflichtprüfung als entfallen oder bestanden dargestellt.
+- [x] CE-006 Deutsche Begriffe → BC-Standardobjekte; Widerspruch „abgehakt, aber nicht im Code“ und Status „Blocked“ melden. Akzeptanz: nichts erfunden, Ungeprüftes gekennzeichnet.
+- [x] CE-007 Manuelles Paket verweist statt einzubetten.
+- [x] CE-008 AGENTS.md-Template (inkl. PI-024): Initialisierung nur auf Auftrag, Kontextpaket ersetzt Pflichtlektüre. Bestehende Projekte unverändert.
+- [x] CE-009 `npm run verify`, Regressionstest, Dokumentation.
+- [ ] CE-010 Kleiner Implementierungsvergleich am synthetischen Projekt – braucht Freigabe (Agentenkontingent).
+
+### Ergebnis am Beispiel AL-004
+
+| | vorher (Stand `0dc5f90`) | nachher |
+|---|---|---|
+| Manuelles Paket, Zeichen | 25.636 | 2.980 |
+| Manuelles Paket, eingebettete / genannte Dokumente | 13 eingebettet | 8 genannt |
+| Dispatch-Prompt, Zeichen | 4.266 | 3.409 |
+| Dispatch, zu lesende Dokumente | 12 | 7 |
+| Einstiegspunkte | keine | Item Card, Item, Sales Header, Sales Line (ungeprüft gekennzeichnet) |
+
+Offene Anforderungen, Tests und Abnahmepunkte stehen wörtlich im Paket. Gemeldet werden zusätzlich: Status „Blocked“ und „abgehakt, aber keine Erweiterung von Item im Projekt“.
+
+Verworfen: Workspace-Symbolsuche zum Auffinden von Standardobjekten – `Item`, `Sales Line` werden nicht gefunden (Treffer bei 100 gekappt).
+Grenzen: Das Glossar deckt nur häufige Begriffe ab. Die genannten Dokumente muss der Agent weiterhin lesen. Bestehende AGENTS.md-Dateien ändern sich nicht; für unveränderte erzeugte Dateien bietet „Kontextstand prüfen“ die Aktualisierung an.
+
+## Fortsetzung (Auftrag 2): Aufgaben und Akzeptanzkriterien
+
+- [x] CE-011 (Auftrag CE-001) Regeln abgestuft wählen: Pflicht nur bei eindeutigem Auslöser, sonst „bei Bedarf“ mit Bedingung. Akzeptanz: AL-004 höchstens 3 Pflichtdokumente außer AGENTS.md; Sicherheit/Buchung bleiben Pflicht bei Auslöser.
+- [x] CE-012 (CE-002) Widerspruch zwischen AGENTS.md und Paket erkennen. Akzeptanz: nie stillschweigendes Überstimmen; Konflikt wird gemeldet.
+- [x] CE-013 (CE-003) Abhängigkeiten mit Status, alte Testhäkchen, TODO.md nicht ganz lesen. Akzeptanz: nur eine Kurzzeile je Abhängigkeit.
+- [x] QG-001 Anwendbarkeit im vorhandenen Harness (`not_applicable`). Akzeptanz: nur Gates mit Regel; nie `pass` ohne Ausführung.
+- [x] QG-002 Bewertung anhand der echten Änderungen (`--since`). Akzeptanz: ohne Angabe oder bei Zweifel alles anwendbar.
+- [x] QG-003 Alte Konfigurationen und alte Harness-Dateien verhalten sich unverändert.
+- [x] PI-025 (PI-001) Standardobjekte über den laufenden Sprachserver bestätigen. Akzeptanz: am echten Server belegt, ohne Projektdateien zu schreiben.
+- [x] PI-026 (PI-002, PI-003) Lightweight Project Intelligence bewerten; bestätigt/abgeleitet/offen im Paket trennen.
+- [x] PI-027 (PI-004, PI-008) MCP neu bewerten und Architekturentscheidung dokumentieren.
+- [x] PI-028 (PI-005–007) Git/Ressourcen, Integration, Regressionstests je Szenario.
+

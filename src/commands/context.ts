@@ -2,8 +2,14 @@ import * as vscode from 'vscode';
 import { IndexedProject, indexProject } from '../analysis/indexProject';
 import { moduleDocPath } from '../core/architecture/documents';
 import { inputFingerprint } from '../core/context/drift';
+import { Gate } from '../core/quality/gates';
+import { dependencyIds } from '../core/agents/dispatch';
+import { idKey } from '../core/tickets/numbering';
+import { parseTicketFile } from '../core/tickets/parser';
 import { relatedFiles } from '../analysis/relatedFiles';
+import { confirmStandardObjects } from '../analysis/standardObjects';
 import { relevantObjects } from '../core/context/relevance';
+import { standardObjects, subjectText } from '../core/context/focus';
 import { DocumentUpdate } from '../core/context/update';
 import { applyDocumentUpdates, UPDATE_LOG } from '../generation/updateDocuments';
 import { documentUpdates } from './drift';
@@ -66,15 +72,36 @@ interface ContextEnv {
   readonly available: readonly { id: string; label: string }[];
 }
 
+/** Status of the tickets named as dependencies, without their text. */
+async function prerequisitesOf(root: vscode.Uri, file: string, ticket: Ticket): Promise<{ id: string; title: string; status?: string }[]> {
+  const all = parseTicketFile(await readProjectText(root, file, 4 * 1024 * 1024) ?? '');
+  const chosen = ticket.ids ?? [ticket.id];
+  const needed = new Set(all.filter(item => chosen.includes(item.id)).flatMap(dependencyIds));
+  return all.filter(item => needed.has(idKey(item.id)) && !chosen.includes(item.id))
+    .map(item => ({ id: item.id, title: item.title, ...(item.statusText ? { status: item.statusText } : {}) }));
+}
+
+async function harnessOf(root: vscode.Uri): Promise<{ harness?: { gates: readonly Gate[]; adaptive: boolean } }> {
+  const [config, runner] = [await readProjectText(root, 'harness/harness.config.json', 1024 * 1024), await readProjectText(root, 'harness/run.mjs', 1024 * 1024)];
+  try {
+    const gates = (JSON.parse(config ?? '') as { gates?: unknown }).gates;
+    if (!Array.isArray(gates) || !gates.every(gate => typeof (gate as Gate)?.id === 'string')) return {};
+    return { harness: { gates: gates as Gate[], adaptive: !!runner?.includes("option('--since')") && (gates as Gate[]).some(gate => gate.appliesTo) } };
+  } catch { return {}; }
+}
+
 /** The one way a package is made, for the manual flow and for handing tickets to an agent. */
 async function makePackage(root: vscode.Uri, project: IndexedProject, ticket: Ticket, modules: readonly string[], state: vscode.Memento,
-  reference?: { readonly loaded: readonly string[] }): Promise<ContextPackage> {
+  reference: { readonly loaded: readonly string[] }, file: string): Promise<ContextPackage> {
   const documents = await readDocuments(root, project);
   const budget = vscode.workspace.getConfiguration('alAgentura', root).get<number>('context.budgetCharacters');
-  const entries = relevantObjects(`${ticket.title}\n${ticket.body}`, project.index.objects);
-  const related = await relatedFiles(root, entries);
-  const value = buildContextPackage({ ticket, modules, documents, index: project.index, related, ...(budget ? { budget } : {}), ...(project.spec ? { spec: project.spec } : {}),
-    ...(reference ? { reference } : {}) });
+  const subject = subjectText(ticket.title, ticket.body);
+  const entries = relevantObjects(`${subject}\n${standardObjects(subject).join('\n')}`, project.index.objects);
+  // Symbols are addressed by the AL project folder: the app folders, else the folder that is open.
+  const appFolders = project.index.apps.map(app => (app.path || root.path).split('/').filter(Boolean).at(-1) ?? '').filter(Boolean);
+  const [related, confirmed] = await Promise.all([relatedFiles(root, entries), confirmStandardObjects([...new Set(appFolders)], standardObjects(subject))]);
+  const value = buildContextPackage({ ticket, modules, documents, index: project.index, related, confirmed, ...(budget ? { budget } : {}), ...(project.spec ? { spec: project.spec } : {}),
+    reference, prerequisites: await prerequisitesOf(root, file, ticket), ...await harnessOf(root) });
   const ids = ticket.ids ?? [ticket.id];
   const packages = state.get<Packages>(STATE) ?? {};
   await state.update(STATE, { ...packages, [`${root.toString()}#${setKey(ids)}`]: { ticket: ticketLabel(ids), ticketIds: ids, modules,
@@ -93,7 +120,7 @@ export async function agentPackage(extensionUri: vscode.Uri, root: vscode.Uri, f
   const ticket = combineTickets(tickets);
   const known = project.spec?.modules.map(module => ({ id: module.id, label: module.name })) ?? project.index.modules.map(module => ({ id: module.name, label: module.name }));
   const modules = known.filter(item => ticket.modules.some(value => value === item.id || value === item.label)).map(item => item.id);
-  return makePackage(root, project, ticket, modules, state, { loaded });
+  return makePackage(root, project, ticket, modules, state, { loaded }, file);
 }
 
 /** Tickets, modules, package: three small steps in the panel instead of a chain of pickers. */
@@ -148,7 +175,8 @@ class ContextFlow implements Flow {
     const { root, project, state } = this.env;
     const ticket = combineTickets(this.chosen());
     this.ids = ticket.ids ?? [ticket.id];
-    this.value = await makePackage(root, project, ticket, this.modules, state);
+    // The agent works in the project, so documents are named rather than copied into the text.
+    this.value = await makePackage(root, project, ticket, this.modules, state, { loaded: [] }, this.env.file);
     this.copied = undefined;
     this.step = 'result';
   }

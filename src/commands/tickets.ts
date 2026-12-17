@@ -479,7 +479,7 @@ class TicketFlow implements Flow {
       this.picked = [];
       this.logger.info(`${chosen.length} Ticket(s) an ${agent.label} übergeben (${result.state}, ${prompt.length} Zeichen).`);
       this.notice = { tone: result.state === 'prepared' ? 'warn' : 'ok', title: `${chosen.join(', ')} → ${agent.label}`,
-        text: `${result.message} Prompt: ${prompt.length} Zeichen, geschätzt ${Math.ceil(prompt.length / 4)} Eingabe-Token (ohne das, was der Agent nachlädt).` };
+        text: `${result.message}${made.warnings.filter(item => item.startsWith('AGENTS.md verlangt')).map(item => ` ${item}`).join('')} Prompt: ${prompt.length} Zeichen, geschätzt ${Math.ceil(prompt.length / 4)} Eingabe-Token (ohne das, was der Agent nachlädt).` };
     } catch (error: unknown) {
       this.logger.error(`Übergabe an ${agent.label} fehlgeschlagen.`);
       this.notice = { tone: 'error', title: 'Nicht übergeben', text: error instanceof DispatchError ? error.message : 'Unerwarteter Fehler beim Erstellen des Kontextpakets.' };
