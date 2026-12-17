@@ -19,6 +19,9 @@ exports.run = async function (extension) {
   const read = async (root, path) => Buffer.from(await io.readFile(at(root, path))).toString('utf8');
   const exists = async (root, path) => io.stat(at(root, path)).then(() => true, () => false);
 
+  // On Windows the installed package can be loaded twice (different spelling of the same path), so these
+  // imports set the language the way the extension does when it starts.
+  require('../../out/language');
   const { modularSpec } = require('../../out/core/architecture/presets');
   const { prepareCompletion } = require('../../out/generation/completeALProject');
   const { applyExistingProject } = require('../../out/generation/applyExistingProject');
