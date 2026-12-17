@@ -64,6 +64,34 @@ interface ContextEnv {
   readonly available: readonly { id: string; label: string }[];
 }
 
+/** The one way a package is made, for the manual flow and for handing tickets to an agent. */
+async function makePackage(root: vscode.Uri, project: IndexedProject, ticket: Ticket, modules: readonly string[], state: vscode.Memento,
+  reference?: { readonly loaded: readonly string[] }): Promise<ContextPackage> {
+  const documents = await readDocuments(root, project);
+  const budget = vscode.workspace.getConfiguration('alAgentura', root).get<number>('context.budgetCharacters');
+  const value = buildContextPackage({ ticket, modules, documents, index: project.index, ...(budget ? { budget } : {}), ...(project.spec ? { spec: project.spec } : {}),
+    ...(reference ? { reference } : {}) });
+  const ids = ticket.ids ?? [ticket.id];
+  const packages = state.get<Packages>(STATE) ?? {};
+  await state.update(STATE, { ...packages, [`${root.toString()}#${setKey(ids)}`]: { ticket: ticketLabel(ids), ticketIds: ids, modules,
+    fingerprint: fingerprintFor(project, documents, ticket.body, modules) } });
+  return value;
+}
+
+/** The package for chosen tickets without the panel steps: the modules are those the tickets name. */
+export async function agentPackage(extensionUri: vscode.Uri, root: vscode.Uri, file: string, ids: readonly string[], state: vscode.Memento,
+  loaded: readonly string[]): Promise<ContextPackage | undefined> {
+  const text = await readProjectText(root, file, 4 * 1024 * 1024);
+  const all = parseTickets(text ?? '');
+  const tickets = ids.flatMap(id => all.filter(ticket => ticket.id === id));
+  if (tickets.length !== ids.length) return undefined;
+  const project = await indexProject(root, await loadBundledTemplates(extensionUri));
+  const ticket = combineTickets(tickets);
+  const known = project.spec?.modules.map(module => ({ id: module.id, label: module.name })) ?? project.index.modules.map(module => ({ id: module.name, label: module.name }));
+  const modules = known.filter(item => ticket.modules.some(value => value === item.id || value === item.label)).map(item => item.id);
+  return makePackage(root, project, ticket, modules, state, { loaded });
+}
+
 /** Tickets, modules, package: three small steps in the panel instead of a chain of pickers. */
 class ContextFlow implements Flow {
   private step: 'tickets' | 'modules' | 'result' = 'tickets';
@@ -116,12 +144,7 @@ class ContextFlow implements Flow {
     const { root, project, state } = this.env;
     const ticket = combineTickets(this.chosen());
     this.ids = ticket.ids ?? [ticket.id];
-    const documents = await readDocuments(root, project);
-    const budget = vscode.workspace.getConfiguration('alAgentura', root).get<number>('context.budgetCharacters');
-    this.value = buildContextPackage({ ticket, modules: this.modules, documents, index: project.index, ...(budget ? { budget } : {}), ...(project.spec ? { spec: project.spec } : {}) });
-    const packages = state.get<Packages>(STATE) ?? {};
-    await state.update(STATE, { ...packages, [`${root.toString()}#${setKey(this.ids)}`]: { ticket: ticketLabel(this.ids), ticketIds: this.ids, modules: this.modules,
-      fingerprint: fingerprintFor(project, documents, ticket.body, this.modules) } });
+    this.value = await makePackage(root, project, ticket, this.modules, state);
     this.copied = undefined;
     this.step = 'result';
   }

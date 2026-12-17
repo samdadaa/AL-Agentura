@@ -4,7 +4,7 @@
 
 # AL Agentura
 
-![Version](https://img.shields.io/badge/version-2.0.1-0A9E91?style=flat-square)
+![Version](https://img.shields.io/badge/version-2.2.0-0A9E91?style=flat-square)
 ![VS Code](https://img.shields.io/badge/VS%20Code-%E2%89%A5%201.90-007ACC?style=flat-square)
 ![Business Central](https://img.shields.io/badge/Dynamics%20365-Business%20Central-1D2470?style=flat-square)
 ![Offline](https://img.shields.io/badge/Betrieb-lokal%20%C2%B7%20offline-4B46F5?style=flat-square)
@@ -13,7 +13,7 @@
 
 **Ein AL-Projekt so vorbereiten, dass Sie und Ihr Coding-Agent sofort arbeiten können: Struktur, Regeln, ticketbezogener Kontext und reproduzierbare Prüfungen, für Microsoft Dynamics 365 Business Central**
 
-**Version 2.0.1** · Deutsch · VS Code ab 1.90 · Windows, macOS, Linux
+**Version 2.2.0** · Deutsch · VS Code ab 1.90 · Windows, macOS, Linux
 
 </div>
 
@@ -45,7 +45,7 @@ Ein Coding-Agent arbeitet nur so gut, wie sein Projekt vorbereitet ist: Er brauc
 AL-Projekt anlegen → Projekt ergänzen → Bereitschaft prüfen → Ticket schreiben → Kontextpaket an den Agenten → Quality Gates
 ```
 
-Die Extension enthält **keine KI**, braucht **keinen Account**, sendet **keine Daten** und funktioniert **offline**. Sie ist kein AL-Compiler und kein Agenten-Orchestrator; Ihren Agenten (Claude Code, Copilot, Codex und andere) behalten Sie.
+Die Extension enthält **keine KI**, braucht **keinen Account**, sendet **selbst keine Daten** (nur „Send to Agent“ gibt auf Ihren Klick Tickettext an Ihren Agenten) und funktioniert **offline**. Sie ist kein AL-Compiler und kein Agenten-Orchestrator; Ihren Agenten (Claude Code, Copilot, Codex und andere) behalten Sie.
 
 ---
 
@@ -246,6 +246,17 @@ Bei bestehendem Projekt gibt es zuerst Modulindex und Lückenliste. Fachliche In
 Ein beauftragtes Ticket umfasst Umsetzung, Tests, Fehlerkorrekturen und Dokumentation. Ein Ticket wird nur auf ausdrückliche Auswahl bearbeitet, nie automatisch die ganze Liste.
 
 ---
+
+### Tickets direkt an den Agenten senden
+Im Ticketmanagement ein oder mehrere Tickets ankreuzen und **Send to Agent** wählen. AL Agentura prüft Abhängigkeiten, erstellt das Kontextpaket und öffnet eine neue Sitzung des Agenten. Der Status ändert sich erst durch den Agenten.
+
+| Agent | Verhalten |
+|---|---|
+| Codex | startet selbst |
+| GitHub Copilot | sendet selbst; erscheint nach Anmeldung |
+| Claude Code | füllt nur vor, Sie drücken Enter |
+
+Grenzen und Versionen: [Modul Agent Dispatch](https://github.com/samdadaa/al-agentura/blob/HEAD/docs/modules/AgentDispatch.md).
 
 ## 8. Beispiele und Einstellungen
 

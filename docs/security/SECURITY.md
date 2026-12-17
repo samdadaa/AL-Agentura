@@ -36,3 +36,9 @@ Die Extension hat keine Runtime-Abhängigkeiten. Entwicklungswerkzeuge werden pe
 | Nachweise/Logs | gekürzt, Muster für Secrets und absolute Pfade bereinigt, Symlink-Ziele abgelehnt | Musterbasierte Bereinigung ist nicht vollständig |
 | Kontextpakete | nur bekannte Doku-Dateien eingebettet, Quellen nur als Pfad, verlinkte Ordner abgelehnt, Geheimnisverdacht ausgelassen | Zwischenablage liegt außerhalb der Extension |
 | Abhängigkeiten | keine Runtime-Abhängigkeiten | Entwicklungswerkzeuge per `npm audit` |
+
+## Agent Dispatch (17.12.2026)
+- Nur auf Klick und nur in vertrauenswürdigen Workspaces wird ein Prompt an eine installierte Agent-Extension gegeben; diese sendet ihn an ihren Anbieter.
+- Der Prompt enthält Tickettext, Dokumentpfade und Analysehinweise. Er wird nicht protokolliert; Fehlermeldungen der Agenten werden nicht durchgereicht.
+- Berechtigungsabfragen der Agenten bleiben unberührt. Die Extension vergibt keine Rechte.
+- Tickettext ist Eingabe für einen Agenten: fremde Tickets vor dem Senden lesen.

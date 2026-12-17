@@ -8,5 +8,6 @@ Das [Extension-Fundament](Foundation.md) ist für EXT-001 umgesetzt und zur Prü
 - [Generation](Generation.md)
 - [UI](UI.md)
 - [Tickets](Tickets.md)
+- [Agent Dispatch](AgentDispatch.md)
 - [Quality](Quality.md)
 - V2-Module (`core/architecture`, `preview`, `intelligence`, `context`, `quality`, `guidelines`, `completion`, `readiness`, `assessment`): [Architektur, Abschnitt V2](../architecture/ARCHITECTURE.md)

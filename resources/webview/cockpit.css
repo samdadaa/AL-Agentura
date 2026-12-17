@@ -127,6 +127,9 @@ body.vscode-dark, body.vscode-high-contrast:not(.vscode-high-contrast-light) { c
 .tlist-cell { display: flex; gap: 4px; align-items: center; min-width: 0; }
 .tlist-cell progress { width: 48px; height: 6px; accent-color: var(--vscode-button-background); }
 .cell-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+li.pickable { display: grid; grid-template-columns: 20px 1fr; align-items: center; }
+.tlist-pick { margin: 0; accent-color: var(--vscode-button-background); }
+.tlist ul:has(.pickable) ~ *, .tlist:has(.pickable) .tlist-head { padding-left: 24px; }
 @container (max-width: 700px) {
   .tlist-head { display: none; }
   .tlist-row { display: flex; flex-wrap: wrap; gap: 4px 14px; }

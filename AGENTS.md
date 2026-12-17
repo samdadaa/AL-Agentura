@@ -3,7 +3,7 @@
 > Gilt für das gesamte Repository. Ein Agent darf dieses Dokument nicht als Ersatz für das Lesen von Quellcode und Tickets behandeln. Die Extension selbst ist **KI-frei**; diese Regeln steuern ausschließlich externe Coding-Agenten, die an der Extension entwickeln.
 
 ## 1. Produktmission und Grenzen
-AL Agentura ist eine lokale VS-Code-Extension für **Microsoft Dynamics 365 Business Central AL**. Sie erstellt neue AL-Projekte inklusive VS-Code-Workspace, AL-Struktur, Git-Regeln und Agenten-Dokumentation oder ergänzt bestehende Projekte **nicht destruktiv**. Sie ist kein AL-Compiler, keine Cloud-Plattform, kein eigenes KI-Modell und kein Agenten-Orchestrator. Der Anwender soll nach dem Setup ein konkretes Ticket in `TODO.md` schreiben und seinen vorhandenen Agenten starten können.
+AL Agentura ist eine lokale VS-Code-Extension für **Microsoft Dynamics 365 Business Central AL**. Sie erstellt neue AL-Projekte inklusive VS-Code-Workspace, AL-Struktur, Git-Regeln und Agenten-Dokumentation oder ergänzt bestehende Projekte **nicht destruktiv**. Sie ist kein AL-Compiler, keine Cloud-Plattform, kein eigenes KI-Modell und kein Agenten-Orchestrator. Sie darf ausgewählte Tickets auf Klick an eine installierte Agent-Extension übergeben ([ADR 0011](docs/architecture/adr/0011-native-agent-dispatch.md)). Der Anwender soll nach dem Setup ein konkretes Ticket in `TODO.md` schreiben und seinen vorhandenen Agenten starten können.
 
 ## 2. Pflichtlektüre und Reihenfolge
 1. `README.md` für tatsächlichen Projektstand und Befehle.

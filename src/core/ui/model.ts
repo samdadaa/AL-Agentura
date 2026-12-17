@@ -30,7 +30,7 @@ export interface Item {
   readonly open?: string;
 }
 
-export interface Row { readonly open: string; readonly title: string; readonly cells: readonly (Cell & { readonly progress?: number })[] }
+export interface Row { readonly open: string; readonly title: string; /** Checkbox in front of the row; the id names the state a click asks for. */ readonly pick?: { readonly id: string; readonly checked: boolean; readonly disabled?: boolean }; readonly cells: readonly (Cell & { readonly progress?: number })[] }
 
 export type Block =
   | { readonly kind: 'text'; readonly text: string; readonly tone?: Tone; /** Keeps line breaks. */ readonly preserve?: boolean }

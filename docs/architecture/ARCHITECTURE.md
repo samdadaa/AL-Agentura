@@ -67,3 +67,6 @@ Die unabhängige Neuanlage (früher `AL Agent: Create Standalone Scaffold`, seit
 | `resources/templates/v2` | ControlAddIn-Standard und -Starter, Gate-Runner, CI-Beispiel |
 
 Entscheidungen: [ADR 0007](adr/0007-v2-scope.md), [ADR 0008](adr/0008-v2-remediation.md), [ADR 0009](adr/0009-cockpit-ui.md) (Oberfläche), [ADR 0010](adr/0010-ticket-management.md) (Ticketverwaltung). Die Aussage „Restricted Mode/keine Ausführung“ gilt weiter; die einzige Ausnahme steht dort.
+
+## Agent Dispatch (ADR 0011, zur Prüfung)
+`core/agents` (pur) und `agents/` (ein Sender je Agent-Extension). Ablauf: Ticketauswahl → Prüfung und Reihenfolge → vorhandenes Kontextpaket mit Dokumentverweisen → Befehl der Agent-Extension. Siehe [Modul Agent Dispatch](../modules/AgentDispatch.md).

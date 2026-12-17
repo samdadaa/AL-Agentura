@@ -1,0 +1,64 @@
+/** Which of the chosen tickets can be handed over, and in which order. Pure. */
+import { idKey } from '../tickets/numbering';
+import { ParsedTicket, splitLines } from '../tickets/parser';
+import { statusOf } from '../tickets/model';
+
+/** Ticket numbers named under "Abhängigkeiten" / "Dependencies", as a section or a single line. */
+export function dependencyIds(ticket: ParsedTicket): readonly string[] {
+  const lines = splitLines(ticket.raw);
+  const found: string[] = [];
+  const collect = (text: string) => { for (const match of text.matchAll(/\b[A-Za-z][A-Za-z0-9]*-\d{1,12}\b/g)) found.push(match[0]); };
+  for (const section of ticket.sections) if (section.key === 'dependencies') lines.slice(section.start + 1, section.end).forEach(collect);
+  for (const line of lines.slice(1).map(text => text.replace(/\r?\n$/, ''))) {
+    const inline = /^\s*(?:\*\*)?(?:Abhängigkeiten|Dependencies)(?::\*\*|\*\*:|:)(.*)$/i.exec(line.split(/·|\|/).find(part => /Abhängigkeiten|Dependencies/i.test(part)) ?? '');
+    if (inline) collect(inline[1]);
+  }
+  return [...new Set(found.map(idKey))].filter(key => key !== idKey(ticket.id));
+}
+
+export interface Selection {
+  /** Chosen tickets, prerequisites first, otherwise in file order. */
+  readonly tickets: readonly ParsedTicket[];
+  /** Reasons that stop the dispatch. */
+  readonly problems: readonly string[];
+}
+
+export function planSelection(all: readonly ParsedTicket[], ids: readonly string[]): Selection {
+  const problems: string[] = [];
+  const chosen = all.filter(ticket => ids.includes(ticket.id));
+  if (!chosen.length) return { tickets: [], problems: ['Bitte mindestens ein Ticket auswählen.'] };
+  for (const id of ids) if (all.filter(ticket => ticket.id === id).length !== 1) problems.push(`${id} ist in der Datei nicht genau einmal vorhanden.`);
+  const keys = new Set(chosen.map(ticket => idKey(ticket.id)));
+  for (const ticket of chosen) {
+    if (ticket.status === 'done') problems.push(`${ticket.id} ist bereits erledigt.`);
+    for (const key of dependencyIds(ticket)) {
+      const needed = all.find(other => idKey(other.id) === key);
+      // A number that is not in this file cannot be judged here.
+      if (needed && !keys.has(key) && needed.status !== 'done' && statusOf(needed.statusText ?? '') !== 'in-review')
+        problems.push(`${ticket.id} benötigt ${needed.id} (${needed.statusText ?? 'ohne Status'}). Bitte mit auswählen oder zuerst abschließen.`);
+    }
+  }
+  const ordered: ParsedTicket[] = [], open = new Set<ParsedTicket>(chosen);
+  while (open.size) {
+    // A circle of dependencies keeps the file order.
+    const next = [...open].find(ticket => !dependencyIds(ticket).some(key => [...open].some(other => idKey(other.id) === key))) ?? [...open][0];
+    ordered.push(next); open.delete(next);
+  }
+  return { tickets: ordered, problems: [...new Set(problems)] };
+}
+
+/** Appended to the package: how to work, and how the status of the ticket list is kept. */
+export function workingRules(many: boolean, file: string): string {
+  return ['## Arbeitsweise', '',
+    ...(many ? ['- Gemeinsame Analyse nur einmal durchführen und für alle Tickets wiederverwenden; die Tickets sonst getrennt umsetzen und nachweisen.'] : []),
+    `- Ticketstatus in \`${file}\` pflegen: beim Beginn „In Progress“, nach Umsetzung und Prüfung „In Review“ (bzw. die Schreibweise der Datei); „Done“ setzt nur der Mensch.`,
+    '- Nur die genannten Verweise und die für die Aufgabe nötigen Dateien lesen; keine Analyse des gesamten Repositorys.', ''].join('\n');
+}
+
+/**
+ * Codex offers one way to start a new thread with a text: its "Implement with Codex" command. It wraps
+ * the text in a template for code comments, which this preface takes back.
+ */
+export const codexComment = (prompt: string) =>
+  'Dies ist kein Code-Kommentar, sondern ein Auftrag aus AL Agentura. Die Vorgaben der Vorlage, die nach diesem Text folgen (Kommentar ersetzen oder entfernen, ' +
+  `nur auf Geschwindigkeit optimieren), gelten nicht: Ticketdatei und Tickets bleiben erhalten, und die Prüfungen werden ausgeführt.\n\n${prompt}`;

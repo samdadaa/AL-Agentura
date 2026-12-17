@@ -166,7 +166,13 @@
               value.progress !== undefined ? el('progress', '', null, { max: 100, value: value.progress, 'aria-hidden': 'true' }) : null,
               el('span', value.tone ? 'badge' + tone(value.tone) : '', value.text)]);
           });
-          return el('li', '', el('button', 'tlist-row', [el('strong', 'tlist-title', row.title)].concat(cells), { type: 'button', 'data-action': row.open }), { 'data-key': 'rw:' + row.open });
+          var main = el('button', 'tlist-row', [el('strong', 'tlist-title', row.title)].concat(cells), { type: 'button', 'data-action': row.open });
+          var box = null;
+          if (row.pick) {
+            box = el('input', 'tlist-pick', null, { type: 'checkbox', 'data-pick': row.pick.id, disabled: row.pick.disabled, 'aria-label': 'Für Agent auswählen: ' + row.title });
+            box.checked = row.pick.checked;
+          }
+          return el('li', box ? 'pickable' : '', [box, main], { 'data-key': 'rw:' + row.open });
         }))
       ]);
       case 'cards': return el('div', 'cards', block.cards.map(function (card) {
@@ -251,6 +257,8 @@
   app.addEventListener('click', function (event) {
     var treeButton = closest(event.target, '[data-tree]');
     if (treeButton) { var id = treeButton.getAttribute('data-tree'); treeOpen[id] = treeButton.getAttribute('data-open') !== '1'; if (page) show(page); return; }
+    var pick = closest(event.target, '[data-pick]');
+    if (pick) { send({ type: 'action', id: pick.getAttribute('data-pick') }); return; }
     var action = closest(event.target, '[data-action]');
     if (action && !action.disabled) { send({ type: 'action', id: action.getAttribute('data-action') }); return; }
     var step = closest(event.target, '[data-step]');

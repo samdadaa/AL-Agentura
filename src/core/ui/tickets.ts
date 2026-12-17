@@ -1,3 +1,4 @@
+import { AgentInfo, agentOption, sendLabel, usableAgents } from '../agents/model';
 import { ViewSection } from '../tickets/view';
 import { NumberingMode, Priority, PRIORITIES, PRIORITY_LABELS, Status, STATUSES, STATUS_LABELS } from '../tickets/model';
 import { Action, Block, Option, Page, Row, Tone } from './model';
@@ -21,6 +22,32 @@ export interface TicketRow {
   readonly progress?: { readonly done: number; readonly total: number };
   /** ISO dates; absent when the file names none. */
   readonly created?: string; readonly updated?: string;
+  /** Short note of an earlier hand-over, e.g. "an Codex 14:05". */
+  readonly dispatched?: string;
+}
+
+/** Handing tickets to an agent; absent in places that do not offer it. */
+export interface Send {
+  readonly agents: readonly AgentInfo[]; readonly agent?: AgentInfo;
+  readonly selected: readonly string[];
+  /** The same tickets were handed over a moment ago; a second click has to say so. */
+  readonly again?: boolean;
+}
+
+function sendParts(send: Send | undefined, count: number): { blocks: Block[]; actions: Action[] } {
+  if (!send) return { blocks: [], actions: [] };
+  const usable = usableAgents(send.agents);
+  if (!send.agent) {
+    const why = send.agents.find(agent => agent.problem);
+    return { blocks: [], actions: count ? [{ id: 'send', label: 'Send to Agent', disabled: true,
+      reason: why ? `${why.label}: ${why.problem}` : 'Kein unterstützter Agent installiert (Codex, GitHub Copilot oder Claude Code).' }] : [] };
+  }
+  if (!count) return { blocks: [], actions: [] };
+  const label = sendLabel(send.agent);
+  return {
+    blocks: usable.length > 1 ? [choice('agent', 'Agent', usable.map(agent => ({ id: agent.id, label: agentOption(agent) })), send.agent.id)] : [],
+    actions: [{ id: send.again ? 'send-again' : 'send', label: send.again ? `Erneut: ${label}` : `${label}${count > 1 ? ` (${count})` : ''}`, kind: 'primary' }]
+  };
 }
 
 export interface DateFilter { readonly createdFrom: string; readonly createdTo: string; readonly updatedFrom: string; readonly updatedTo: string }
@@ -49,6 +76,7 @@ export interface ListData {
   readonly dates?: DateFilter;
   /** The instructions for agents do not name the ticket format yet. */
   readonly offerFormat?: boolean;
+  readonly send?: Send;
 }
 
 /** An active date filter hides tickets without that date. */
@@ -63,10 +91,11 @@ export function filterTickets(tickets: readonly TicketRow[], search: string, sta
 
 const COLUMNS = ['Ticket', 'Status', 'Priorität', 'Fortschritt', 'Erstellt am', 'Bearbeitet am'];
 const shownDate = (iso: string | undefined) => (iso ? iso.split('-').reverse().join('.') : '–');
-function listRow(ticket: TicketRow): Row {
+function listRow(ticket: TicketRow, send?: Send): Row {
   const percent = ticket.progress ? Math.floor(ticket.progress.done / ticket.progress.total * 100) : undefined;
   const priorityTone = ticket.priority ? PRIORITY_TONE[ticket.priority] : undefined;
-  return { open: `view:${ticket.key}`, title: `${ticket.id} · ${ticket.title}`, cells: [
+  return { open: `view:${ticket.key}`, title: `${ticket.id} · ${ticket.title}${ticket.dispatched ? ` · ${ticket.dispatched}` : ''}`,
+    ...(send ? { pick: { id: `pick:${send.selected.includes(ticket.id) ? 0 : 1}:${ticket.id}`, checked: send.selected.includes(ticket.id), disabled: ticket.status === 'done' } } : {}), cells: [
     ticket.statusText ? { text: ticket.statusText, tone: ticket.status ? STATUS_TONE[ticket.status] : 'muted' } : { text: '–' },
     { text: ticket.priorityText ?? '–', ...(priorityTone ? { tone: priorityTone } : {}) },
     percent === undefined ? { text: '–' } : { text: `${percent} %`, progress: percent },
@@ -77,7 +106,8 @@ function listRow(ticket: TicketRow): Row {
 export function ticketListPage(data: ListData): Page {
   const dates = data.dates ?? NO_DATES;
   const shown = filterTickets(data.tickets, data.search, data.statusFilter, data.priorityFilter, dates);
-  const rows = [...shown].reverse().map(listRow);
+  const rows = [...shown].reverse().map(ticket => listRow(ticket, data.send));
+  const send = sendParts(data.send, data.send?.selected.length ?? 0);
   const all = [{ id: '', label: 'Alle' }];
   const date = (id: keyof DateFilter, label: string): Block => ({ kind: 'field', input: 'date', compact: true, id, label, value: dates[id] });
   const filtered = Boolean(data.search || data.statusFilter || data.priorityFilter || Object.values(dates).some(Boolean));
@@ -96,9 +126,10 @@ export function ticketListPage(data: ListData): Page {
       choice('priorityFilter', 'Priorität', [...all, ...PRIORITIES.map(id => ({ id, label: PRIORITY_LABELS.en[id] }))], data.priorityFilter),
       date('createdFrom', 'Erstellt von'), date('createdTo', 'Erstellt bis'), date('updatedFrom', 'Bearbeitet von'), date('updatedTo', 'Bearbeitet bis'),
       undated ? { kind: 'text', tone: 'muted', text: `${undated} Ticket(s) ohne Datumsangabe sind durch den Datumsfilter ausgeblendet.` } : none,
+      ...send.blocks,
       rows.length ? { kind: 'rows', columns: COLUMNS, rows } : { kind: 'text', tone: 'muted', text: data.tickets.length ? 'Kein Ticket passt zu Suche und Filter.' : 'Noch keine Tickets in dieser Datei.' }
     ],
-    actions: [{ id: 'new', label: 'New Ticket', kind: 'primary' }, { id: 'open-file', label: 'Datei öffnen', icon: 'open' }, { id: 'refresh', label: 'Aktualisieren', icon: 'refresh' },
+    actions: [...send.actions, { id: 'new', label: 'New Ticket', ...(send.actions.length ? {} : { kind: 'primary' as const }) }, { id: 'open-file', label: 'Datei öffnen', icon: 'open' }, { id: 'refresh', label: 'Aktualisieren', icon: 'refresh' },
       ...(filtered ? [{ id: 'clear-filters', label: 'Filter zurücksetzen' }] : []),
       ...(data.offerFormat ? [{ id: 'agent-format', label: 'Ticketformat für Agenten', icon: 'info' as const }] : [])]
   };
@@ -133,6 +164,7 @@ export interface DetailData {
   readonly ticket: TicketRow; readonly file: string; readonly sections: readonly ViewSection[]; readonly notice?: Notice; readonly unclosed?: boolean;
   /** Metadata as written in the file. */
   readonly createdText?: string;
+  readonly send?: Send;
 }
 
 /** Everything of one ticket, in file order. Status, priority and checkboxes are saved at once. */
@@ -146,6 +178,7 @@ export function ticketDetailPage(data: DetailData): Page {
     });
     return { kind: 'group' as const, accent: true, title: section.title || 'Angaben', blocks };
   });
+  const send = sendParts(ticket.status === 'done' ? undefined : data.send, 1);
   return {
     id: 'ticket-detail', title: `${ticket.id} · ${ticket.title}`, icon: 'file', stickyActions: true,
     subtitle: [data.file, data.createdText ? `erstellt ${data.createdText}` : '',
@@ -155,9 +188,10 @@ export function ticketDetailPage(data: DetailData): Page {
       data.unclosed ? unclosedBlock : none,
       choice('setStatus', 'Status', [...keep(ticket.status, ticket.statusText), ...STATUSES.map(id => ({ id, label: STATUS_LABELS.en[id] }))], ticket.status ?? ''),
       choice('setPriority', 'Priorität', [...keep(ticket.priority, ticket.priorityText), ...PRIORITIES.map(id => ({ id, label: PRIORITY_LABELS.en[id] }))], ticket.priority ?? ''),
+      ...send.blocks,
       ...(sections.length ? sections : [{ kind: 'text' as const, tone: 'muted' as const, text: 'Dieses Ticket hat keinen weiteren Inhalt.' }])
     ],
-    actions: [{ id: 'edit', label: 'Bearbeiten', kind: 'primary' }, { id: 'open-ticket', label: 'In Datei öffnen', icon: 'open' }, { id: 'list', label: 'Zur Übersicht' }]
+    actions: [...send.actions, { id: 'edit', label: 'Bearbeiten', ...(send.actions.length ? {} : { kind: 'primary' as const }) }, { id: 'open-ticket', label: 'In Datei öffnen', icon: 'open' }, { id: 'list', label: 'Zur Übersicht' }]
   };
 }
 
