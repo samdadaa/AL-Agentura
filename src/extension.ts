@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { Agents } from './agents/adapters';
 import { registerContextCommand, registerDriftCommand } from './commands/context';
 import { watchDrift } from './commands/drift';
 import { registerCompleteProjectCommand } from './commands/completeProject';
@@ -16,6 +17,7 @@ export function activate(context: vscode.ExtensionContext): void {
   const logger = createLogger();
   const cockpit = new Cockpit(context.extensionUri, logger);
   const home = new HomeView(context.extensionUri, logger);
+  const agents = new Agents();
   context.subscriptions.push(
     logger, cockpit, home,
     vscode.window.registerWebviewViewProvider(HOME_VIEW, home),
@@ -28,7 +30,8 @@ export function activate(context: vscode.ExtensionContext): void {
     registerQualityGatesCommand(context.extensionUri, logger, cockpit),
     registerReadinessCommand(context.extensionUri, logger, cockpit),
     registerSuggestionProvider(),
-    ...registerTicketCommands(context.workspaceState, logger, cockpit)
+    agents,
+    ...registerTicketCommands(context.workspaceState, logger, cockpit, { extensionUri: context.extensionUri, agents })
   );
   logger.info('Erweiterung aktiviert.');
 }

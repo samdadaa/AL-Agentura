@@ -36,6 +36,7 @@ exports.run = async function () {
     await require('./v2-commands.cjs').run(extension);
     await require('./al-completion.cjs').run(extension);
     await require('./tickets.cjs').run(extension);
+    await require('./dispatch.cjs').run();
     fs.writeFileSync(process.env.AL_EXTENSION_HOST_REPORT, JSON.stringify({ passed: true, version: vscode.version }));
   } catch (error) {
     fs.writeFileSync(process.env.AL_EXTENSION_HOST_REPORT, JSON.stringify({ passed: false, error: error.stack || String(error) }));

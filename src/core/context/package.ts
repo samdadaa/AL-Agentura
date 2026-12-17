@@ -17,6 +17,11 @@ export interface ContextInput {
   readonly spec?: ArchitectureSpec;
   /** Budget in characters. */
   readonly budget?: number;
+  /**
+   * For an agent working in the project: documents are named to be read there instead of being embedded.
+   * `loaded` are instructions the agent reads by itself and that are therefore not repeated.
+   */
+  readonly reference?: { readonly loaded: readonly string[] };
 }
 export interface ContextPackage {
   readonly text: string;
@@ -53,6 +58,7 @@ export function buildContextPackage(input: ContextInput): ContextPackage {
   const documents = input.documents, index = input.index;
   const omitted: { path: string; reason: string }[] = [], missing: string[] = [], warnings: string[] = [], included: string[] = [];
   const sections: string[] = [], seenContent = new Set<string>();
+  const required: string[] = [], optionalRefs: string[] = [];
   let used = 0, duplicates = 0;
   const share = () => ({ files: 0, characters: 0 });
   const shares = { mandatory: share(), optional: share(), dropped: share() };
@@ -73,6 +79,13 @@ export function buildContextPackage(input: ContextInput): ContextPackage {
   const embed = (path: string, mandatory: boolean) => {
     const content = documents[path];
     if (content === undefined) { missing.push(path); if (mandatory) warnings.push(`Pflichtquelle fehlt: ${path}`); return; }
+    if (input.reference) {
+      if (input.reference.loaded.includes(path)) return;
+      if (seenContent.has(content)) { duplicates++; return; }
+      seenContent.add(content); included.push(path);
+      (mandatory ? required : optionalRefs).push(path);
+      return;
+    }
     if (seenContent.has(content)) { duplicates++; omitted.push({ path, reason: 'Inhaltsgleich bereits enthalten.' }); return; }
     if (SECRET.test(content)) { omitted.push({ path, reason: 'Mögliches Geheimnis; nicht übernommen.' }); warnings.push(`Mögliches Geheimnis in ${path}.`); return; }
     if (!mandatory && used + content.length > budget) { count(shares.dropped, content); omitted.push({ path, reason: 'Budget erreicht; bei Bedarf direkt lesen.' }); return; }
@@ -93,7 +106,9 @@ export function buildContextPackage(input: ContextInput): ContextPackage {
     else { missing.push(STANDARD_PATH); warnings.push('ControlAddIn ohne Regelprofil: über „Improve Project“ ergänzen.'); }
   }
   const many = (input.ticket.ids?.length ?? 0) > 1;
-  const ticketSection = many ? `## Tickets (${input.ticket.ids!.length}): ${input.ticket.ids!.join(', ')}\n\n${input.ticket.body}\n`
+  const body = many ? shareSections(input.ticket.body) : { text: input.ticket.body, shared: 0 };
+  duplicates += body.shared;
+  const ticketSection = many ? `## Tickets (${input.ticket.ids!.length}): ${input.ticket.ids!.join(', ')}\n\n${body.text}\n`
     : `## Ticket ${input.ticket.id}: ${input.ticket.title}\n\n${input.ticket.body}\n`;
   used += ticketSection.length;
   sections.push(ticketSection);
@@ -102,6 +117,10 @@ export function buildContextPackage(input: ContextInput): ContextPackage {
   for (const path of ['docs/QUALITY.md', ...(addInUi ? [BRIDGE_PATH] : []), 'docs/PROJECT.md', 'docs/INTERFACES.md', 'docs/ARCHITECTURE.md']) {
     if (documents[path] !== undefined) embed(path, false);
   }
+
+  if (required.length || optionalRefs.length) sections.unshift(['## Regeln und Dokumente im Projekt', '',
+    ...(required.length ? ['Vor der ersten Änderung lesen (Pflicht):', ...required.map(path => `- ${path}`)] : []),
+    ...(optionalRefs.length ? ['', 'Nur bei Bedarf lesen:', ...optionalRefs.map(path => `- ${path}`)] : []), ''].join('\n'));
 
   const folders = [...selected.map(item => item.folder), ...dependencies.map(module => moduleFolder(input.spec!, module))].filter(Boolean) as string[];
   const inScope = (file: string) => !folders.length || folders.some(folder => file.startsWith(`${folder}/`));
@@ -129,6 +148,22 @@ export function buildContextPackage(input: ContextInput): ContextPackage {
   if (text.length > budget) warnings.push(`Budget von ${budget} Zeichen überschritten (${text.length}); Pflichtinhalte werden nie gekürzt.`);
   const usage = { budget, mandatory: shares.mandatory, optional: shares.optional, duplicates, droppedForBudget: shares.dropped, overflow: Math.max(0, text.length - budget) };
   return { text, included, omitted, missing, warnings, usage, measurement: { ...measure([text]), files: included.length }, baseline: measure([...Object.values(documents), input.ticket.body]), sourcePaths };
+}
+
+/** Sections of level three that several tickets repeat word for word (test and approval lists) appear once. */
+export function shareSections(body: string): { readonly text: string; readonly shared: number } {
+  // Ticket blocks as combineTickets writes them: "### ID: title".
+  const tickets = body.split(/^(?=### [A-Za-z][A-Za-z0-9]*-\d+: )/m).filter(Boolean);
+  const parsed = tickets.map(ticket => ticket.split(/^(?=### (?![A-Za-z][A-Za-z0-9]*-\d+: ))/m));
+  const key = (section: string) => section.replace(/\n-{3,}\s*$/, '').trim();
+  const owners = new Map<string, number>();
+  parsed.forEach(sections => new Set(sections.slice(1).map(key)).forEach(section => owners.set(section, (owners.get(section) ?? 0) + 1)));
+  // Only what every ticket has word for word can be said once without changing its meaning.
+  const common = [...owners].filter(([section, count]) => count === tickets.length && section.includes('\n')).map(([section]) => section);
+  if (tickets.length < 2 || !common.length) return { text: body, shared: 0 };
+  const rest = parsed.map(sections => [sections[0], ...sections.slice(1).filter(section => !common.includes(key(section)))].join('').trimEnd());
+  return { shared: common.length * (tickets.length - 1),
+    text: [...rest, `### Für jedes dieser Tickets gleich (je Ticket einzeln erfüllen und nachweisen)\n\n${common.map(section => section.replace(/^### /, '#### ')).join('\n\n')}`].join('\n\n') };
 }
 
 export function describeContext(value: ContextPackage): readonly string[] {

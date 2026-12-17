@@ -66,8 +66,8 @@ test('Activation registers the contributed command and releases all resources', 
   const h = harness();
   const manifest = require('../package.json');
   assert.deepEqual([...h.commands.keys()].sort(), manifest.contributes.commands.map(c => c.command).sort());
-  // logger + cockpit + home view + its provider registration + one disposable per command + suggestion provider + watchers
-  assert.equal(h.context.subscriptions.length, manifest.contributes.commands.length + 6);
+  // logger + cockpit + home view + its provider registration + one disposable per command + suggestion provider + watchers + agent detection
+  assert.equal(h.context.subscriptions.length, manifest.contributes.commands.length + 7);
   h.context.subscriptions.forEach(d => d.dispose());
   assert.equal(h.commands.size, 0);
   assert.equal(h.disposed(), 1);
