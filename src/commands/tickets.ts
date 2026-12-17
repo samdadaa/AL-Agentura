@@ -1,0 +1,545 @@
+import * as vscode from 'vscode';
+import { ClientEvent, Page } from '../core/ui/model';
+import { DateFilter, emptyForm, FieldErrors, FormValues, NO_DATES, Notice, Scope, ticketDetailPage, ticketFormatPage, ticketFormPage, ticketListPage, TicketRow } from '../core/ui/tickets';
+import { GENERATED_MARKER, contentHash } from '../core/architecture/generate';
+import { appendFormat, formatBlock, hasTicketFormat } from '../core/tickets/format';
+import { editTicket, locateTicket, replaceTicket, TicketChanges, tickTicket } from '../core/tickets/edit';
+import { Field, FIELDS, FieldValues, rebase, Rebase, ticketInputs } from '../core/tickets/merge';
+import { oneLine, parseItems } from '../core/tickets/input';
+import { appendTicket, renderTicket } from '../core/tickets/markdown';
+import { isoDate, parseDate, NumberingMode, Priority, PRIORITIES, Status, STATUSES, TicketData } from '../core/tickets/model';
+import { duplicateIds, externalTicketId, idKey, nextId, resolvePrefix } from '../core/tickets/numbering';
+import { detectConventions, fenced, ParsedTicket, parseTicketFile, SECTION_ORDER, SectionKey, splitLines } from '../core/tickets/parser';
+import { ticketSections } from '../core/tickets/view';
+import { assertTicket } from '../core/tickets/schema';
+import { approvalDefaults, ProjectFacts, testDefaults } from '../core/tickets/templates';
+import { readTicketFile, TicketFileError, updateTicketFile } from '../generation/ticketFile';
+import { Logger } from '../logging/logger';
+import { Cockpit, Flow, FlowContext } from '../ui/cockpit/panel';
+import { resolveWorkspaceRoot, validateRootUri } from '../workspace/resolveWorkspace';
+import { chosenTicketFile, DEFAULT_TICKET_FILE, defaultTicketFile, findTicketLocations, folderOf, numberingMode, prefixSetting, rememberMode, rememberTicketFile, TicketLocations, ticketProjectFacts } from '../workspace/ticketProject';
+import { readProjectText } from '../workspace/readText';
+import { runCommand } from './runCommand';
+
+export const NEW_TICKET_COMMAND = 'alAgentura.newTicket';
+export const TICKETS_COMMAND = 'alAgentura.manageTickets';
+
+/** Input that was not saved yet survives leaving the flow, per project and file, for this window. */
+const drafts = new Map<string, FormValues>();
+
+/** `original` is the ticket the form was last filled from, `before` what it held then. */
+interface Editing { readonly original: ParsedTicket; readonly before: FieldValues; readonly fields: readonly Field[]; readonly conflicts: readonly Field[] }
+const editDrafts = new Map<string, { readonly editing: Editing; readonly values: FormValues }>();
+
+const FIELD_NAMES: Readonly<Record<Field, string>> = { title: 'Titel', status: 'Status', priority: 'Priorität', context: 'Ausgangssituation',
+  requirements: 'Anforderungen', acceptance: 'Akzeptanzkriterien', dependencies: 'Abhängigkeiten', tests: 'Tests', approval: 'Abnahme' };
+const fieldValues = (values: FormValues): FieldValues => Object.fromEntries(FIELDS.map(field => [field, values[field] ?? ''])) as FieldValues;
+class ConflictError extends Error { constructor(readonly merged: Rebase, readonly current: ParsedTicket) { super('Konflikt'); } }
+
+class TicketFlow implements Flow {
+  private view: 'list' | 'detail' | 'form' | 'format';
+  private selected: { id: string; line: number } | undefined;
+  /** The ticket as the detail page shows it; a change of status or priority is checked against it. */
+  private shown: ParsedTicket | undefined;
+  private root: vscode.Uri;
+  private file = '';
+  private locations: TicketLocations = { files: [], apps: [] };
+  private dates: DateFilter = NO_DATES;
+  /** AGENTS.md of the opened folder; undefined when there is none or it cannot be read. */
+  private agents: string | undefined;
+  private listTimer: ReturnType<typeof setTimeout> | undefined;
+  private text = '';
+  private tickets: readonly ParsedTicket[] = [];
+  private facts: ProjectFacts & { readonly affix?: string } = { al: false, testApp: false, controlAddIn: false, harness: false };
+  private values: FormValues = emptyForm();
+  private editing: Editing | undefined;
+  private errors: FieldErrors = {};
+  private submitted = false;
+  private revision = 0;
+  /** Per field: a value taken over from the file also replaces what a focused field displays. */
+  private readonly revisions: Partial<Record<Field, number>> = {};
+  private notice: Notice | undefined;
+  private problem: string | undefined;
+  private search = '';
+  private statusFilter = '';
+  private priorityFilter = '';
+  private writing = false;
+  private watcher: vscode.Disposable | undefined;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private disposed = false;
+
+  constructor(private readonly context: FlowContext, private readonly state: vscode.Memento, private readonly logger: Logger,
+    start: 'list' | 'form', root: vscode.Uri) {
+    this.view = start;
+    this.root = root;
+  }
+
+  busy(): boolean { return this.writing; }
+  dispose(): void { this.disposed = true; this.keepDraft(); if (this.timer) clearTimeout(this.timer); if (this.listTimer) clearTimeout(this.listTimer); this.watcher?.dispose(); }
+
+  private draftKey(): string { return `${this.root.toString()}#${this.file}`; }
+  private editKey(id: string): string { return `${this.draftKey()}#${id}`; }
+  private dirtyEdit(): boolean { return this.editing !== undefined && FIELDS.some(field => this.values[field] !== this.editing!.before[field]); }
+  private keepDraft(): void {
+    if (!this.file) return;
+    if (this.editing) {
+      const key = this.editKey(this.editing.original.id);
+      if (this.dirtyEdit()) editDrafts.set(key, { editing: this.editing, values: this.values });
+      else editDrafts.delete(key);
+      return;
+    }
+    const empty = emptyForm();
+    if ((Object.keys(this.values) as (keyof FormValues)[]).some(key => this.values[key] !== empty[key])) drafts.set(this.draftKey(), this.values);
+    else drafts.delete(this.draftKey());
+  }
+
+  /** Reads project, file list and tickets again. */
+  async load(): Promise<void> {
+    this.locations = await findTicketLocations(this.root);
+    // Without a choice the shown file stays; it does not change because another one appears.
+    const file = chosenTicketFile(this.root, this.state) ?? (this.locations.files.includes(this.file) ? this.file : defaultTicketFile(this.locations.files));
+    const switched = file !== this.file;
+    this.file = file;
+    this.facts = await ticketProjectFacts(this.root, folderOf(file));
+    this.agents = await readProjectText(this.root, 'AGENTS.md', 1024 * 1024);
+    await this.read();
+    if (switched) {
+      if (!this.editing) { this.values = drafts.get(this.draftKey()) ?? emptyForm(); this.revision++; }
+      this.watch();
+    }
+  }
+
+  private async read(): Promise<void> {
+    try {
+      this.text = (await readTicketFile(this.root, this.file)).text;
+      this.tickets = parseTicketFile(this.text);
+      this.problem = undefined;
+    } catch (error: unknown) {
+      this.text = ''; this.tickets = [];
+      this.problem = error instanceof TicketFileError ? error.message : 'Die Datei kann nicht gelesen werden.';
+    }
+  }
+
+  /** Changes by agents, Git or the editor show up without any action. */
+  private watch(): void {
+    this.watcher?.dispose();
+    const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(this.root, this.file));
+    const others = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(this.root, '**/[Tt][Oo][Dd][Oo]*.md'), false, true, false);
+    const changed = () => {
+      if (this.timer) clearTimeout(this.timer);
+      this.timer = setTimeout(() => { void this.synchronise(); }, 300);
+    };
+    const listed = () => {
+      if (this.listTimer) clearTimeout(this.listTimer);
+      this.listTimer = setTimeout(() => { void this.rescan(); }, 500);
+    };
+    const listeners = [watcher.onDidCreate(changed), watcher.onDidChange(changed), watcher.onDidDelete(changed), others.onDidCreate(listed), others.onDidDelete(listed)];
+    this.watcher = { dispose: () => { listeners.forEach(item => item.dispose()); watcher.dispose(); others.dispose(); } };
+  }
+
+  /** A ticket file of another project appeared or vanished. */
+  private async rescan(): Promise<void> {
+    if (this.disposed || this.writing) return;
+    const found = await findTicketLocations(this.root);
+    if (this.disposed || JSON.stringify(found) === JSON.stringify(this.locations)) return;
+    this.locations = found;
+    this.context.refresh();
+  }
+
+  /** Only reads; writing never starts here, so there is no loop with our own changes. */
+  private async synchronise(): Promise<void> {
+    if (this.disposed || this.writing) return;
+    const text = this.text, problem = this.problem;
+    await this.read();
+    if (this.disposed || (text === this.text && problem === this.problem)) return;
+    this.follow();
+    this.context.refresh();
+  }
+
+  /** An open form takes over what changed in the file, without ever dropping own input. */
+  private follow(): void {
+    const editing = this.editing;
+    if (!editing || this.problem) return;
+    let current: ParsedTicket;
+    try { current = locateTicket(this.text, editing.original); }
+    catch (error: unknown) { this.notice = { tone: 'error', title: 'Datei geändert', text: `${(error as Error).message} Ihre Eingaben bleiben im Formular.` }; return; }
+    if (current.raw === editing.original.raw) return;
+    this.apply(rebase(editing.before, fieldValues(this.values), editing.fields, ticketInputs(current)), current);
+  }
+
+  private apply(merged: Rebase, current: ParsedTicket): void {
+    for (const field of merged.taken) this.revisions[field] = (this.revisions[field] ?? 0) + 1;
+    this.values = { ...this.values, ...merged.values };
+    this.editing = { original: current, before: merged.before, fields: merged.fields, conflicts: merged.conflicts };
+    if (merged.conflicts.length) this.conflictNotice();
+    else this.notice = { tone: 'info', title: `${current.id} wurde außerhalb geändert`, text: 'Das Formular ist auf dem neuen Stand; Ihre Eingaben sind erhalten.' };
+  }
+
+  /** Names both sides, so that nothing has to be overwritten blindly. */
+  private conflictNotice(): void {
+    const { original, conflicts } = this.editing!;
+    const theirs = ticketInputs(original).values;
+    this.notice = { tone: 'error', title: 'Konflikt: gleichzeitig geändert', text: [
+      `${conflicts.map(field => FIELD_NAMES[field]).join(', ')} wurde auch in der Datei geändert. Ihre Eingaben bleiben erhalten; es wurde nichts überschrieben.`,
+      ...conflicts.map(field => `\n${FIELD_NAMES[field]} in der Datei:\n${(theirs[field] || '(leer oder nur in der Datei darstellbar)').slice(0, 2000)}`)
+    ].join('\n') };
+  }
+
+  private scope(): Scope {
+    const workspace = vscode.workspace.workspaceFolders ?? [];
+    const { files, apps } = this.locations, folder = folderOf(this.file);
+    const listed = new Set(files.map(folderOf));
+    // A project folder without a list is offered too, unless a list further up (below the root) already covers it.
+    const covered = (app: string) => app.split('/').some((_part, index, parts) => listed.has(parts.slice(0, index + 1).join('/')));
+    const folders = [...new Set([...listed, ...apps.filter(app => app === '' ? !files.length : !covered(app)), folder])].sort();
+    return {
+      projects: workspace.map(item => ({ id: item.uri.toString(), label: item.name })), project: this.root.toString(),
+      folders: folders.map(id => ({ id, label: `${id || '(Projektstamm)'}${listed.has(id) ? '' : ' (noch keine Datei)'}` })), folder,
+      files: [...new Set([...files.filter(file => folderOf(file) === folder), this.file])].sort(), file: this.file
+    };
+  }
+  private ids(): string[] { return this.tickets.map(ticket => ticket.id); }
+  private prefix(): string { return resolvePrefix(prefixSetting(this.root), this.facts.affix, this.ids()); }
+  private mode(): NumberingMode { return numberingMode(this.root, this.state); }
+  private row(ticket: ParsedTicket): TicketRow {
+    return {
+      key: `${ticket.line}:${ticket.id}`, id: ticket.id, title: ticket.title || '(ohne Titel)',
+      ...(ticket.status ? { status: ticket.status } : {}), ...(ticket.statusText ? { statusText: ticket.statusText } : {}),
+      ...(ticket.priority ? { priority: ticket.priority } : {}), ...(ticket.priorityText ? { priorityText: ticket.priorityText } : {}),
+      ...(ticket.progress ? { progress: ticket.progress } : {}),
+      ...(parseDate(ticket.createdText) ? { created: parseDate(ticket.createdText)! } : {}), ...(parseDate(ticket.updatedText) ? { updated: parseDate(ticket.updatedText)! } : {})
+    };
+  }
+  private unclosed(): boolean { return fenced(splitLines(this.text)).open; }
+
+  private lists(): { tests: string[]; approval: string[] } {
+    const { language } = detectConventions(this.text);
+    return { tests: testDefaults(this.facts, language), approval: approvalDefaults(parseItems(this.values.acceptance).length > 0, language) };
+  }
+
+  /** The ticket as it would be created right now; used by the preview and by saving. */
+  private draft(id: string, externalId: string | null): TicketData {
+    const today = isoDate(new Date()), values = this.values, lists = this.lists();
+    return {
+      schemaVersion: 1, id, numberingMode: this.mode(), externalId, title: oneLine(values.title), status: 'open',
+      priority: PRIORITIES.includes(values.priority as Priority) ? values.priority as Priority : 'normal', createdAt: today, updatedAt: today,
+      context: values.context, requirements: parseItems(values.requirements), acceptanceCriteria: parseItems(values.acceptance), dependencies: values.dependencies,
+      tests: parseItems(values.tests ?? lists.tests.join('\n')), approval: parseItems(values.approval ?? lists.approval.join('\n'))
+    };
+  }
+
+  private changes(merged: Pick<Rebase, 'values' | 'before' | 'fields'>): TicketChanges {
+    const { values, before, fields } = merged;
+    const sections: Partial<Record<SectionKey, string>> = {};
+    for (const key of SECTION_ORDER) if (fields.includes(key) && values[key] !== before[key]) sections[key] = values[key];
+    return {
+      title: values.title, sections,
+      ...(values.status !== before.status ? { status: values.status as Status } : {}),
+      ...(values.priority !== before.priority ? { priority: values.priority as Priority } : {})
+    };
+  }
+
+  private preview(): string {
+    const conventions = detectConventions(this.text);
+    if (this.editing) return editTicket(this.editing.original, this.changes({ ...this.editing, values: fieldValues(this.values) }), isoDate(new Date()), conventions);
+    const external = this.mode() === 'external' ? externalTicketId(this.values.externalId, this.prefix()) : undefined;
+    const id = this.mode() === 'local' ? nextId(this.prefix(), this.ids()) : external?.id ?? `${this.prefix()}-…`;
+    const draft = this.draft(id, external?.externalId ?? null);
+    return renderTicket({ ...draft, title: draft.title || '…' }, conventions).trimEnd();
+  }
+
+  private validate(): FieldErrors {
+    const errors: FieldErrors = {};
+    if (!oneLine(this.values.title)) errors.title = 'Bitte einen Titel eingeben.';
+    const needsRequirements = this.editing ? this.editing.fields.includes('requirements') && this.editing.before.requirements !== '' : true;
+    if (needsRequirements && !parseItems(this.values.requirements).length) errors.requirements = 'Mindestens eine Anforderung eingeben.';
+    if (!this.editing && this.mode() === 'external' && !externalTicketId(this.values.externalId, this.prefix()))
+      errors.externalId = 'Nur eine Nummer (z. B. 4821) oder eine vollständige Ticketnummer (z. B. AL-4821).';
+    return errors;
+  }
+
+  render(): Page {
+    if (!this.file) return { id: 'ticket-loading', title: this.view === 'form' ? 'New Ticket' : 'Ticket Management', icon: 'list', blocks: [], actions: [], busy: 'Tickets werden gelesen …' };
+    if (this.view === 'detail') {
+      this.shown = this.selected ? this.find(this.selected.id, this.selected.line) : undefined;
+      if (this.shown) return ticketDetailPage({
+        ticket: this.row(this.shown), file: this.file, sections: ticketSections(this.shown), unclosed: this.unclosed(),
+        ...(this.shown.createdText ? { createdText: this.shown.createdText } : {}), ...(this.notice ? { notice: this.notice } : {})
+      });
+      this.view = 'list';
+      this.notice = { tone: 'warn', title: 'Ticket nicht mehr vorhanden', text: `${this.selected?.id ?? 'Es'} steht nicht mehr in ${this.file}.` };
+    }
+    if (this.view === 'format') {
+      const marker = GENERATED_MARKER.exec((this.agents ?? '').replace(/\r\n/g, '\n'));
+      return ticketFormatPage({ block: formatBlock(), exists: this.agents !== undefined, ...(this.notice ? { notice: this.notice } : {}),
+        generated: marker !== null && contentHash(this.agents!.replace(/\r\n/g, '\n').slice(marker[0].length)) === marker[1] });
+    }
+    if (this.view === 'list') {
+      return ticketListPage({
+        dates: this.dates, offerFormat: this.agents === undefined || !hasTicketFormat(this.agents),
+        unclosed: this.unclosed(), scope: this.scope(), tickets: this.tickets.map(ticket => this.row(ticket)), search: this.search, statusFilter: this.statusFilter, priorityFilter: this.priorityFilter,
+        duplicates: duplicateIds(this.tickets).map(item => `${item.id} (Zeilen ${item.lines.map(line => line + 1).join(', ')})`),
+        ...(this.notice ? { notice: this.notice } : {}), ...(this.problem ? { problem: this.problem } : {})
+      });
+    }
+    // Errors follow the input once a save was attempted; before that only a touched and emptied required field complains.
+    this.errors = this.submitted ? this.validate() : this.errors;
+    const notice = this.notice ?? (this.problem ? { tone: 'error' as const, title: 'Ticketdatei nicht lesbar', text: this.problem } : undefined);
+    const edit = this.editing;
+    const page = ticketFormPage({
+      scope: this.scope(), values: this.values, errors: this.errors, revision: this.revision, mode: this.mode(), prefix: this.prefix(),
+      nextId: nextId(this.prefix(), this.ids()), defaults: this.lists(), preview: this.preview(), ...(notice ? { notice } : {}),
+      ...(edit ? { edit: { id: edit.original.id, fields: edit.fields, conflict: edit.conflicts.length > 0, ...(edit.original.statusText ? { statusText: edit.original.statusText } : {}),
+        ...(edit.original.priorityText ? { priorityText: edit.original.priorityText } : {}) } } : {})
+    });
+    return { ...page, blocks: this.withRevisions(page.blocks) };
+  }
+
+  private withRevisions(blocks: Page['blocks']): Page['blocks'] {
+    return blocks.map(block => block.kind === 'group' ? { ...block, blocks: this.withRevisions(block.blocks) }
+      : block.kind === 'field' ? { ...block, revision: this.revision * 1000 + (this.revisions[block.id as Field] ?? 0) } : block);
+  }
+
+  private set(id: string, value: string): void {
+    if (id === 'search') { this.search = value; return; }
+    if (id === 'statusFilter') { this.statusFilter = value; return; }
+    if (id === 'priorityFilter') { this.priorityFilter = value; return; }
+    if (id in NO_DATES) { this.dates = { ...this.dates, [id]: value }; return; }
+    if (this.values[id as keyof FormValues] === value) return;
+    // An untouched standard list keeps following the input.
+    if ((id === 'tests' || id === 'approval') && !this.editing && this.values[id] === undefined && value === this.lists()[id].join('\n')) return;
+    this.values = { ...this.values, [id]: value };
+    if (this.editing?.conflicts.length) this.conflictNotice(); else this.notice = undefined;
+    if (!this.submitted && (id === 'title' || id === 'requirements' || id === 'externalId')) {
+      const message = this.validate()[id];
+      const rest = { ...this.errors };
+      delete rest[id];
+      this.errors = value.trim() || !message ? rest : { ...rest, [id]: message };
+    }
+  }
+
+  private resetForm(values: FormValues = emptyForm()): void {
+    this.values = values; this.errors = {}; this.submitted = false; this.revision++;
+  }
+
+  async onEvent(event: ClientEvent): Promise<void> {
+    if (event.type === 'set') {
+      const value = event.value as string;
+      if (event.id === 'mode') await rememberMode(this.root, this.state, value === 'external' ? 'external' : 'local');
+      else if (event.id === 'file') await this.choose(value);
+      else if (event.id === 'folder') {
+        const inside = this.locations.files.filter(file => folderOf(file) === value);
+        await this.choose(inside.length ? defaultTicketFile(inside.map(file => file.slice(value ? value.length + 1 : 0))) : DEFAULT_TICKET_FILE, value);
+      }
+      else if (event.id === 'setStatus' || event.id === 'setPriority') await this.setMeta(event.id === 'setStatus' ? 'status' : 'priority', value);
+      else if (event.id === 'project') {
+        const folder = vscode.workspace.workspaceFolders?.find(item => item.uri.toString() === value);
+        if (folder) { this.keepDraft(); this.editing = undefined; validateRootUri(folder.uri); this.root = folder.uri; this.file = ''; this.notice = undefined; await this.load(); }
+      } else this.set(event.id, value);
+      return;
+    }
+    if (event.type !== 'action') return;
+    const [action, ...rest] = event.id.split(':');
+    if (action === 'save') await (this.editing ? this.saveEdit(false) : this.create());
+    else if (action === 'overwrite') await this.saveEdit(true);
+    else if (action === 'new') { this.keepDraft(); this.view = 'form'; this.notice = undefined; if (this.editing) { this.editing = undefined; this.resetForm(drafts.get(this.draftKey())); } }
+    else if (action === 'list') { this.leaveForm(); this.view = 'list'; this.notice = undefined; await this.read(); }
+    else if (action === 'refresh') { this.notice = undefined; await this.load(); }
+    else if (action === 'clear-filters') { this.search = ''; this.statusFilter = ''; this.priorityFilter = ''; this.dates = NO_DATES; }
+    else if (action === 'agent-format') { this.view = 'format'; this.notice = undefined; this.agents = await readProjectText(this.root, 'AGENTS.md', 1024 * 1024); }
+    else if (action === 'format-copy') { await vscode.env.clipboard.writeText(formatBlock()); this.notice = { tone: 'ok', title: 'Kopiert', text: 'Der Abschnitt liegt in der Zwischenablage.' }; }
+    else if (action === 'format-append') await this.addFormat();
+    else if (action === 'view') { await this.read(); this.selected = { id: rest[1], line: Number(rest[0]) }; this.notice = undefined; this.view = 'detail'; }
+    else if (action === 'check') await this.tick(`${rest[1]}:${rest[2]}`, rest[0] === '1');
+    else if (action === 'edit' && this.shown) await this.startEdit(this.shown);
+    else if (action === 'reload' && this.editing) { const original = this.editing.original; editDrafts.delete(this.editKey(original.id)); this.editing = undefined; this.resetForm(drafts.get(this.draftKey())); await this.startEdit(original); }
+    else if (action === 'open-ticket' && this.selected) await this.open(this.selected.id, this.selected.line);
+    else if (action === 'show') await this.open(rest[0]);
+    else if (action === 'open-file') await this.open();
+  }
+
+  private async choose(name: string, folder = ''): Promise<void> {
+    this.keepDraft();
+    this.editing = undefined;
+    await rememberTicketFile(this.root, this.state, folder ? `${folder}/${name}` : name);
+    this.notice = undefined;
+    await this.load();
+  }
+
+  private async addFormat(): Promise<void> {
+    this.writing = true;
+    try {
+      await updateTicketFile(this.root, 'AGENTS.md', text => ({ text: appendFormat(text), result: undefined }));
+      this.logger.info('Ticketformat in AGENTS.md ergänzt.');
+      this.view = 'list';
+      this.notice = { tone: 'ok', title: 'Ticketformat hinterlegt', text: 'AGENTS.md nennt jetzt, wie neue Tickets geschrieben werden.' };
+    } catch (error: unknown) { this.fail(error); }
+    finally { this.writing = false; }
+    this.agents = await readProjectText(this.root, 'AGENTS.md', 1024 * 1024);
+  }
+
+  /** Leaving the form keeps what was typed, for new and for edited tickets. */
+  private leaveForm(): void {
+    this.keepDraft();
+    if (this.editing) { this.editing = undefined; this.resetForm(drafts.get(this.draftKey())); }
+  }
+
+  private async tick(key: string, checked: boolean): Promise<void> {
+    const shown = this.shown;
+    if (!shown) return;
+    await this.change(shown, (current, text) => tickTicket(current, key, checked, isoDate(new Date()), detectConventions(text)));
+  }
+
+  private async setMeta(field: 'status' | 'priority', value: string): Promise<void> {
+    const shown = this.shown;
+    if (!shown || !value) return;
+    const written = `${field}Text` as const;
+    await this.change(shown, (current, text) => {
+      if (current[written] !== shown[written]) throw new TicketFileError(`${FIELD_NAMES[field]} von ${shown.id} wurde inzwischen auf „${current[written] ?? '–'}“ geändert.`);
+      return editTicket(current, { [field]: value }, isoDate(new Date()), detectConventions(text));
+    });
+  }
+
+  /** One direct change from the detail view, applied to the ticket as it is in the file now. */
+  private async change(shown: ParsedTicket, next: (current: ParsedTicket, file: string) => string): Promise<void> {
+    this.notice = undefined;
+    this.writing = true;
+    try {
+      await updateTicketFile(this.root, this.file, text => ({ text: replaceTicket(text, shown, current => next(current, text)), result: undefined }));
+      this.logger.info(`Ticket ${shown.id} geändert.`);
+    } catch (error: unknown) { this.fail(error); }
+    finally { this.writing = false; }
+    await this.read();
+  }
+
+  private find(id: string, line?: number): ParsedTicket | undefined {
+    const matches = this.tickets.filter(ticket => ticket.id === id);
+    return matches.find(ticket => ticket.line === line) ?? matches[0];
+  }
+
+  /** Opens the file only on request, at the ticket's heading. */
+  private async open(id?: string, line?: number): Promise<void> {
+    await this.read();
+    const ticket = id ? this.find(id, line) : undefined;
+    const file = await readTicketFile(this.root, this.file);
+    if (!file.exists) { this.notice = { tone: 'warn', title: 'Keine Datei', text: `${this.file} wird mit dem ersten Ticket angelegt.` }; return; }
+    const position = new vscode.Position(ticket?.line ?? 0, 0);
+    await vscode.window.showTextDocument(file.uri, { selection: new vscode.Range(position, position), preview: true });
+  }
+
+  private async startEdit(ticket: ParsedTicket): Promise<void> {
+    await this.read();
+    const original = this.find(ticket.id, ticket.line);
+    if (!original) { this.notice = { tone: 'error', title: 'Nicht gefunden', text: `${ticket.id} ist nicht mehr in ${this.file}.` }; this.view = 'list'; return; }
+    this.keepDraft();
+    this.view = 'form'; this.notice = undefined;
+    const kept = editDrafts.get(this.editKey(original.id));
+    if (kept) {
+      this.resetForm(kept.values);
+      this.editing = kept.editing;
+      this.notice = { tone: 'info', title: 'Nicht gespeicherte Eingaben wiederhergestellt', text: '„Verwerfen und neu laden“ zeigt den Stand der Datei.' };
+      this.follow();
+      return;
+    }
+    const inputs = ticketInputs(original);
+    this.editing = { original, before: inputs.values, fields: inputs.fields, conflicts: [] };
+    this.resetForm({ ...emptyForm(), ...inputs.values });
+  }
+
+  private fail(error: unknown): void {
+    // Only own messages are shown; others could carry paths or content.
+    const text = error instanceof TicketFileError || (error instanceof Error && error.name === 'Error' && !('code' in error)) ? error.message : 'Unerwarteter Fehler beim Speichern.';
+    this.logger.error('Ticket konnte nicht gespeichert werden.');
+    this.notice = { tone: 'error', title: 'Nicht gespeichert', text: `${text} Ihre Eingaben bleiben erhalten.` };
+  }
+
+  private async create(): Promise<void> {
+    // A second click on the already emptied form does nothing.
+    if (!this.values.title && !this.values.requirements && this.notice?.ticket) return;
+    this.submitted = true;
+    this.errors = this.validate();
+    this.notice = undefined;
+    if (Object.keys(this.errors).length) return;
+    this.writing = true;
+    try {
+      const mode = this.mode();
+      // The number is determined from the file as it is at the moment of writing.
+      const id = await updateTicketFile(this.root, this.file, text => {
+        const ids = parseTicketFile(text).map(ticket => ticket.id);
+        const prefix = resolvePrefix(prefixSetting(this.root), this.facts.affix, ids);
+        const external = mode === 'external' ? externalTicketId(this.values.externalId, prefix) : undefined;
+        const number = external?.id ?? nextId(prefix, ids);
+        if (ids.some(other => idKey(other) === idKey(number))) throw new TicketFileError(`${number} existiert bereits in ${this.file}.`);
+        this.text = text;
+        const ticket = assertTicket(this.draft(number, external?.externalId ?? null));
+        return { text: appendTicket(text, renderTicket(ticket, detectConventions(text))), result: number };
+      });
+      this.logger.info(`Ticket ${id} angelegt.`);
+      drafts.delete(this.draftKey());
+      this.resetForm();
+      this.notice = { tone: 'ok', title: `${id} erstellt`, text: `Am Ende von ${this.file} gespeichert.`, ticket: id };
+    } catch (error: unknown) { this.fail(error); }
+    finally { this.writing = false; }
+    await this.read();
+    this.locations = await findTicketLocations(this.root);
+  }
+
+  private async saveEdit(overwrite: boolean): Promise<void> {
+    let editing = this.editing!;
+    this.submitted = true;
+    this.errors = this.validate();
+    this.notice = undefined;
+    if (Object.keys(this.errors).length) return;
+    // Overwriting is explicit and only concerns the fields that were named as conflicting.
+    if (overwrite) {
+      const theirs = ticketInputs(editing.original).values;
+      editing = { ...editing, conflicts: [], before: { ...editing.before, ...Object.fromEntries(editing.conflicts.map(field => [field, theirs[field]])) } };
+      this.editing = editing;
+    }
+    this.writing = true;
+    const id = editing.original.id;
+    try {
+      const changed = await updateTicketFile(this.root, this.file, text => {
+        const next = replaceTicket(text, editing.original, current => {
+          const merged = rebase(editing.before, fieldValues(this.values), editing.fields, ticketInputs(current));
+          if (merged.conflicts.length) throw new ConflictError(merged, current);
+          return editTicket(current, this.changes(merged), isoDate(new Date()), detectConventions(text));
+        });
+        return { text: next, result: next !== text };
+      });
+      editDrafts.delete(this.editKey(id));
+      this.selected = { id, line: editing.original.line };
+      this.editing = undefined;
+      this.resetForm(drafts.get(this.draftKey()));
+      this.view = 'detail';
+      this.notice = changed ? { tone: 'ok', title: `${id} gespeichert`, text: this.file } : { tone: 'info', title: 'Keine Änderung', text: `${id} ist unverändert.` };
+    } catch (error: unknown) {
+      if (error instanceof ConflictError) this.apply(error.merged, error.current);
+      else this.fail(error);
+    }
+    finally { this.writing = false; }
+    await this.read();
+  }
+}
+
+/** The folder of the active editor, else the first one; other projects can be chosen in the panel. */
+function ticketRoot(): vscode.Uri | undefined {
+  const folders = vscode.workspace.workspaceFolders ?? [];
+  const active = vscode.window.activeTextEditor?.document.uri;
+  const root = (active ? vscode.workspace.getWorkspaceFolder(active) : undefined)?.uri ?? folders[0]?.uri;
+  if (root) validateRootUri(root);
+  return root;
+}
+
+export function registerTicketCommands(state: vscode.Memento, logger: Logger, cockpit: Cockpit): vscode.Disposable[] {
+  const open = (start: 'list' | 'form') => () => runCommand(logger, async () => {
+    // Without an open folder the same folder choice as in the other commands applies.
+    const root = ticketRoot() ?? await resolveWorkspaceRoot();
+    if (!root) return;
+    const flow = cockpit.open(context => new TicketFlow(context, state, logger, start, root));
+    if (!flow) return;
+    await flow.load();
+    cockpit.refresh(flow);
+  }, 'Tickets');
+  return [vscode.commands.registerCommand(NEW_TICKET_COMMAND, open('form')), vscode.commands.registerCommand(TICKETS_COMMAND, open('list'))];
+}

@@ -3,6 +3,10 @@ import { ArchitectureSpec, parseSpec, SPEC_FILE } from '../core/architecture/spe
 import { moduleFolder } from '../core/architecture/planner';
 import { objectTypesFromManifest } from '../core/alStructure';
 import { buildProjectIndex, ProjectIndex } from '../core/intelligence/index';
+import { duplicateIds } from '../core/tickets/numbering';
+import { parseTicketFile } from '../core/tickets/parser';
+import { readProjectText } from '../workspace/readText';
+import { chosenTicketFile, isTicketFileName } from '../workspace/ticketProject';
 import { detectModuleCandidates } from '../core/moduleDocumentation';
 import { ProjectContext } from '../core/projectModels';
 import { BundledTemplates } from '../templates/bundled';
@@ -58,6 +62,13 @@ export async function indexProject(root: vscode.Uri, bundle: BundledTemplates, t
       catch (error: unknown) { issues.push({ path: SPEC_FILE, message: `Spezifikation nicht verwendbar: ${(error as Error).message}` }); }
     }
   }
+  // Two branches can each create the same ticket number; after the merge somebody has to decide.
+  const ticketFiles = new Set(files.filter(path => isTicketFileName(path.slice(path.lastIndexOf('/') + 1))));
+  const chosen = chosenTicketFile(root);
+  if (chosen) ticketFiles.add(chosen);
+  for (const ticketFile of ticketFiles)
+    for (const item of duplicateIds(parseTicketFile(await readProjectText(root, ticketFile, 4 * 1024 * 1024) ?? '')))
+      issues.push({ path: ticketFile, message: `Ticketnummer ${item.id} ist mehrfach vergeben (Zeilen ${item.lines.map(line => line + 1).join(', ')}).` });
   const modules = spec ? spec.modules.map(module => ({ name: module.name, path: moduleFolder(spec!, module) }))
     : detectModuleCandidates(context).map(module => ({ name: module.name, path: module.relativePath }));
   if (spec) for (const app of spec.apps) if (!apps.some(item => item.path === app.path)) apps.push({ path: app.path, source: SPEC_FILE });

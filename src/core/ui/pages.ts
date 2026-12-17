@@ -77,12 +77,12 @@ const CONTEXT_STEPS = [['tickets', 'Tickets'], ['modules', 'Module'], ['result',
 const contextSteps = (current: typeof CONTEXT_STEPS[number][0]): Step[] => CONTEXT_STEPS.map(([id, title], index) =>
   ({ id, title, state: id === current ? 'current' : index < CONTEXT_STEPS.findIndex(item => item[0] === current) ? 'done' : 'todo' }));
 
-export function contextTicketsPage(tickets: readonly Ticket[], selected: readonly string[]): Page {
+export function contextTicketsPage(tickets: readonly Ticket[], selected: readonly string[], file = 'TODO.md'): Page {
   return {
     id: 'context-tickets', title: 'Kontextpaket', subtitle: 'Schritt 1 von 3: Welche Tickets soll der Agent bearbeiten?', icon: 'package', steps: contextSteps('tickets'),
     blocks: [
       { kind: 'text', text: 'Das Paket enthält nur die gewählten Tickets und den dazu passenden Projektkontext. Auch viele Tickets lassen sich mit einem Klick wählen.', tone: 'muted' },
-      { kind: 'multi', id: 'tickets', label: `Tickets aus TODO.md (${tickets.length})`, selectAll: 'Alle Tickets auswählen',
+      { kind: 'multi', id: 'tickets', label: `Tickets aus ${file} (${tickets.length})`, selectAll: 'Alle Tickets auswählen',
         options: tickets.map(ticket => ({ id: ticket.id, label: ticket.id, hint: ticket.title, selected: selected.includes(ticket.id) })) }
     ],
     actions: [{ id: 'next', label: `Weiter${selected.length ? ` (${selected.length} gewählt)` : ''}`, kind: 'primary', disabled: !selected.length, ...(selected.length ? {} : { reason: 'Mindestens ein Ticket wählen.' }) }, { id: 'close', label: 'Abbrechen' }]

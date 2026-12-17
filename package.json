@@ -3,7 +3,7 @@
   "displayName": "AL Agentura",
   "icon": "assets/Logo.png",
   "description": "Local AL project architecture, ticket context and quality gates for Business Central coding agents",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "publisher": "SamerDadah",
   "engines": {
     "vscode": "^1.90.0",
@@ -21,6 +21,8 @@
     "onCommand:alAgentura.runQualityGates",
     "onCommand:alAgentura.completeProject",
     "onCommand:alAgentura.checkReadiness",
+    "onCommand:alAgentura.newTicket",
+    "onCommand:alAgentura.manageTickets",
     "workspaceContains:al-agentura.json"
   ],
   "main": "./out/extension.js",
@@ -57,6 +59,14 @@
       {
         "command": "alAgentura.checkReadiness",
         "title": "AL Agent: Check Readiness"
+      },
+      {
+        "command": "alAgentura.newTicket",
+        "title": "AL Agent: New Ticket"
+      },
+      {
+        "command": "alAgentura.manageTickets",
+        "title": "AL Agent: Ticket Management"
       }
     ],
     "viewsContainers": {
@@ -87,6 +97,26 @@
           "minimum": 1000,
           "scope": "resource",
           "description": "Zeichenbudget für Kontextpakete. Pflichtregeln werden nie gekürzt; bei Überschreitung wird gewarnt."
+        },
+        "alAgentura.tickets.file": {
+          "type": "string",
+          "default": "TODO.md",
+          "scope": "resource",
+          "description": "Aktive Ticketdatei relativ zum Projektordner (Markdown), z. B. TODO2.md. Eine Auswahl im Panel hat Vorrang."
+        },
+        "alAgentura.tickets.prefix": {
+          "type": "string",
+          "default": "",
+          "pattern": "^([A-Za-z][A-Za-z0-9]{0,19})?$",
+          "scope": "resource",
+          "description": "Präfix neuer Ticketnummern. Leer: Objekt-Prefix aus al-agentura.json, sonst das Präfix vorhandener Tickets, sonst AL."
+        },
+        "alAgentura.tickets.numbering": {
+          "type": "string",
+          "enum": ["local", "external"],
+          "default": "local",
+          "scope": "resource",
+          "description": "Standard der Ticketnummerierung: fortlaufend (local) oder Nummer aus einem externen System (external). Eine Auswahl im Panel hat Vorrang."
         },
         "alAgentura.context.watchDrift": {
           "type": "boolean",

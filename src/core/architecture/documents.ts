@@ -1,4 +1,5 @@
 import { AL_STANDARD_PATH, GUIDELINE_VERSION } from '../guidelines';
+import { FORMAT_SECTION } from '../tickets/format';
 import { gatesFor } from '../quality/gates';
 import { mainApp, moduleFolder, PlannedFile } from './planner';
 import { ArchitectureSpec, FEATURE_LABELS, ModuleSpec, SPEC_FILE } from './spec';
@@ -58,6 +59,7 @@ export function agentDocuments(spec: ArchitectureSpec): readonly PlannedFile[] {
     harness && '   Automatisch: `node harness/run.mjs --evidence` (fehlende Werkzeuge ergeben `blocked`, nie `pass`).',
     '6. Status am Ende „Zur Prüfung“; „Erledigt“ setzt der Mensch nach seiner Abnahme. Das hält die Arbeit am nächsten beauftragten Ticket nicht auf.',
     '7. Dokumentation (Modul, Architektur, Entscheidungen) zum geänderten Verhalten nachziehen.',
+    '', FORMAT_SECTION,
     '', '## Nicht verhandelbar',
     '- Keine bestehenden Dateien oder AL-Objekte stillschweigend ersetzen, verschieben, löschen oder umbenennen.',
     '- Keine Commits, Branches, Pushes, Veröffentlichungen oder Deployments ohne ausdrücklichen Auftrag.',

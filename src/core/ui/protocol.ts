@@ -22,6 +22,11 @@ export function parseClientMessage(raw: unknown, page: Page, session: string): C
     if (page.actions.some(action => action.id === id && !action.disabled)) return { type: 'action', id };
     let found = false;
     walk(page.blocks, block => { if (block.kind === 'cards' && block.cards.some(card => card.id === id && !card.disabled)) found = true; });
+    walk(page.blocks, block => {
+      if (block.kind === 'items' && block.items.some(item => item.open === id || item.actions.some(action => action.id === id))) found = true;
+      if (block.kind === 'rows' && block.rows.some(row => row.open === id)) found = true;
+      if (block.kind === 'checks' && block.items.some(item => item.id === id && !item.disabled)) found = true;
+    });
     return found ? { type: 'action', id } : undefined;
   }
   if (message.type !== 'set') return undefined;
@@ -29,8 +34,9 @@ export function parseClientMessage(raw: unknown, page: Page, session: string): C
   walk(page.blocks, block => { if ((block.kind === 'choice' || block.kind === 'multi' || block.kind === 'field') && block.id === id) target = block; });
   const value = message.value;
   if (target?.kind === 'field') {
+    if (target.input === 'date') return typeof value === 'string' && /^(\d{4}-\d{2}-\d{2})?$/.test(value) ? { type: 'set', id, value } : undefined;
     // eslint-disable-next-line no-control-regex
-    return typeof value === 'string' && value.length <= MAX_FIELD && !/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(value) ? { type: 'set', id, value } : undefined;
+    return typeof value === 'string' && value.length <= (target.maxLength ?? MAX_FIELD) && !/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(value) ? { type: 'set', id, value } : undefined;
   }
   if (target?.kind === 'choice') {
     return typeof value === 'string' && target.options.some(option => option.id === value && !option.disabled) ? { type: 'set', id, value } : undefined;

@@ -20,19 +20,40 @@ export interface ActionCard {
   readonly primary?: boolean; readonly disabled?: boolean; readonly reason?: string;
 }
 
+/** One compact row with its own actions, e.g. a ticket. */
+export interface Item {
+  readonly title: string; readonly meta?: string; readonly tone?: Tone; readonly badge?: string;
+  /** 0–100; omitted when there is nothing to measure. */
+  readonly progress?: number;
+  readonly actions: readonly { readonly id: string; readonly label: string }[];
+  /** A click on the row itself. */
+  readonly open?: string;
+}
+
+export interface Row { readonly open: string; readonly title: string; readonly cells: readonly (Cell & { readonly progress?: number })[] }
+
 export type Block =
-  | { readonly kind: 'text'; readonly text: string; readonly tone?: Tone }
+  | { readonly kind: 'text'; readonly text: string; readonly tone?: Tone; /** Keeps line breaks. */ readonly preserve?: boolean }
+  /** Checkboxes that act at once; each id already says which state a click asks for. */
+  | { readonly kind: 'checks'; readonly items: readonly { readonly id: string; readonly label: string; readonly checked: boolean; readonly depth?: number; readonly disabled?: boolean }[] }
   | { readonly kind: 'callout'; readonly tone: Tone; readonly title?: string; readonly text: string }
   | { readonly kind: 'chips'; readonly chips: readonly Cell[] }
-  | { readonly kind: 'choice'; readonly id: string; readonly label: string; readonly help?: string; readonly options: readonly Option[] }
+  | { readonly kind: 'choice'; readonly id: string; readonly label: string; readonly help?: string; readonly options: readonly Option[];
+    /** A drop-down instead of option cards. */ readonly compact?: boolean; readonly error?: string }
   | { readonly kind: 'multi'; readonly id: string; readonly label: string; readonly help?: string; readonly options: readonly Option[]; readonly selectAll?: string }
-  | { readonly kind: 'field'; readonly id: string; readonly label: string; readonly help?: string; readonly value: string; readonly placeholder?: string; readonly rows?: number; readonly error?: string }
+  | { readonly kind: 'field'; readonly id: string; readonly label: string; readonly help?: string; readonly value: string; readonly placeholder?: string; readonly rows?: number; readonly error?: string;
+    /** Sent while typing, not only on leaving the field. */ readonly live?: boolean; readonly maxLength?: number; readonly required?: boolean;
+    /** A new number replaces what is typed, even in the focused field. */ readonly revision?: number;
+    /** A calendar field; the value is empty or YYYY-MM-DD. */ readonly input?: 'date'; readonly compact?: boolean }
   | { readonly kind: 'facts'; readonly rows: readonly { readonly label: string; readonly value: string; readonly tone?: Tone }[] }
   | { readonly kind: 'table'; readonly columns: readonly string[]; readonly rows: readonly (readonly (string | Cell)[])[] }
   | { readonly kind: 'list'; readonly title?: string; readonly items: readonly (string | Cell)[] }
   | { readonly kind: 'tree'; readonly tree: PreviewTree }
   | { readonly kind: 'code'; readonly title?: string; readonly text: string }
-  | { readonly kind: 'group'; readonly title: string; readonly summary?: string; readonly blocks: readonly Block[] }
+  | { readonly kind: 'group'; readonly title: string; readonly summary?: string; readonly blocks: readonly Block[]; readonly collapsed?: boolean; /** Coloured title: a new section starts here. */ readonly accent?: boolean }
+  | { readonly kind: 'items'; readonly items: readonly Item[] }
+  /** A list with columns; the first column is the title, a click on a row opens it. */
+  | { readonly kind: 'rows'; readonly columns: readonly string[]; readonly rows: readonly Row[] }
   | { readonly kind: 'cards'; readonly cards: readonly ActionCard[] };
 
 export interface Action {
@@ -44,6 +65,8 @@ export interface Step { readonly id: string; readonly title: string; readonly su
 export interface Page {
   readonly id: string; readonly title: string; readonly subtitle?: string; readonly icon?: Icon;
   readonly steps?: readonly Step[]; readonly blocks: readonly Block[]; readonly actions: readonly Action[];
+  /** Keeps the actions reachable while the page scrolls. */
+  readonly stickyActions?: boolean;
   /** While set, the client shows it as progress text and ignores input. */
   readonly busy?: string;
 }

@@ -3,11 +3,22 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const {manifestErrors}=require('../scripts/check-release.cjs');
-const {readZip}=require('../scripts/check-vsix.cjs');
+const {readZip,referencedIcons}=require('../scripts/check-vsix.cjs');
 const manifest=require('../package.json'), lock=require('../package-lock.json');
 test('v2 manifest and lockfile satisfy public release prerequisites',()=>{
   assert.deepEqual(manifestErrors(manifest,lock),[]);
   assert.match(manifest.version,/^2\.\d+\.\d+$/); assert.equal(manifest.publisher,'SamerDadah'); assert.equal(manifest.license,'MIT');
+});
+test('Every declared surface has its container, view, command and icon file',()=>{
+  const {viewsContainers,views,menus,commands}=manifest.contributes;
+  const containers=viewsContainers.activitybar.map(c=>c.id);
+  assert.deepEqual(Object.keys(views),containers);
+  const ids=Object.values(views).flat().map(v=>v.id);
+  // The provider registers under HOME_VIEW; a diverging ID leaves the view empty without any error.
+  const source=fs.readFileSync(path.resolve(__dirname,'../src/ui/cockpit/sidebar.ts'),'utf8');
+  assert.deepEqual(ids,[source.match(/HOME_VIEW = '([^']+)'/)[1]]);
+  for(const item of Object.values(menus).flat()) assert.ok(commands.some(c=>c.command===item.command),item.command);
+  for(const file of referencedIcons(manifest)) assert.ok(fs.existsSync(path.resolve(__dirname,'..',file)),file);
 });
 test('Release checks reject placeholder publishers, missing licenses, private builds and divergent lock versions',()=>{
   for(const patch of [{publisher:'local-development'},{license:undefined},{private:true},{version:'0.0.1'}])
