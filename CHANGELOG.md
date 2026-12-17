@@ -4,6 +4,7 @@
 
 - Added: “Send to Agent” in Ticket Management. Select one or more tickets; prerequisites are checked and ordered, the existing context package is built and handed to a new session of the installed agent. Codex and GitHub Copilot start by themselves; Claude Code is only prefilled, you press Enter.
 - Added: the context package for agents names documents instead of embedding them and leaves out instructions the agent loads itself; identical sections of several tickets appear once (also in the manual package). The notice shows the prompt size with an estimated token count.
+- Fixed: “Complete AL Project” reported a missing app.json when the project folder was open and the app lives in a subfolder.
 
 ## 2.0.1 – 2026-12-17
 

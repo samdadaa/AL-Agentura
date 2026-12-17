@@ -1,5 +1,6 @@
 // Agent hand-over in the real host. The Codex extension is stood in by a command of the same name;
-// the real interface is checked by hand (docs/modules/AgentDispatch.md).
+// the real interface is checked by hand (docs/modules/AgentDispatch.md). Agents are detected once per
+// session, so this runs before every other suite that opens the ticket management.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -23,9 +24,6 @@ exports.run = async function () {
     if (fail) throw new Error(`foreign ${argument.comment}`);
     calls.push(argument);
   });
-  // Detection is cached; a change of this setting makes it run again.
-  const chat = () => vscode.workspace.getConfiguration('chat');
-  const reset = async () => { await chat().update('disableAIFeatures', true, vscode.ConfigurationTarget.Global); await chat().update('disableAIFeatures', undefined, vscode.ConfigurationTarget.Global); };
   const cockpit = driver.install();
   const has = text => page => JSON.stringify(page).includes(text);
   const action = id => cockpit.page.actions.find(item => item.id === id);
@@ -34,8 +32,6 @@ exports.run = async function () {
   try {
     await vscode.commands.executeCommand('alAgentura.manageTickets');
     await cockpit.waitId('tickets');
-    await reset();
-    await cockpit.act('refresh');
 
     // A prerequisite that is neither done nor selected stops the hand-over.
     await cockpit.act(pick('AL-002'));
@@ -61,7 +57,8 @@ exports.run = async function () {
     assert.ok(cockpit.state.pages.length > seen);
     assert.equal(calls.length, 1);
     assert.ok(calls[0].comment.indexOf('### AL-001: Basis') > 0 && calls[0].comment.indexOf('### AL-001: Basis') < calls[0].comment.indexOf('### AL-002: Aufbau'));
-    assert.equal(calls[0].fileName, path.join(dir, 'TODO.md'));
+    // fsPath spells a Windows drive letter in lower case.
+    assert.equal(calls[0].fileName, vscode.Uri.file(path.join(dir, 'TODO.md')).fsPath);
     assert.equal(fs.readFileSync(path.join(dir, 'TODO.md'), 'utf8'), todo, 'the hand-over changes no status');
     assert.ok(rows().every(row => row.title.includes('an Codex')));
 
@@ -79,7 +76,6 @@ exports.run = async function () {
     command.dispose();
     vscode.extensions.getExtension = getExtension;
     vscode.window.showOpenDialog = dialog;
-    await reset();
     cockpit.close();
     cockpit.restore();
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');

@@ -35,6 +35,27 @@ async function recordedSpec(root: vscode.Uri): Promise<ArchitectureSpec | undefi
   return own !== undefined || spec.apps.some(app => app.path === folder) ? spec : undefined;
 }
 
+/**
+ * The opened folder may be the project around the app, as after a completion with test app. Then the
+ * specification names the app folder; without one, it has to be the only subfolder with an app.json.
+ */
+async function appFolder(root: vscode.Uri): Promise<vscode.Uri | undefined> {
+  const hasApp = async (folder: vscode.Uri) => await readProjectText(folder, 'app.json', 1024 * 1024) !== undefined;
+  if (await hasApp(root)) return root;
+  const text = await readProjectText(root, SPEC_FILE);
+  const recorded = text === undefined ? undefined : parseSpec(text).apps.find(app => app.role === 'app')?.path;
+  if (recorded) {
+    const folder = vscode.Uri.joinPath(root, ...recorded.split('/'));
+    return await hasApp(folder) ? folder : undefined;
+  }
+  const found: vscode.Uri[] = [];
+  for (const [name, type] of await vscode.workspace.fs.readDirectory(root)) {
+    const folder = vscode.Uri.joinPath(root, name);
+    if (type === vscode.FileType.Directory && !name.startsWith('.') && name !== 'node_modules' && await hasApp(folder)) found.push(folder);
+  }
+  return found.length === 1 ? found[0] : undefined;
+}
+
 /** Facts read from app.json, shown so the user sees what was recognised. Nothing is invented. */
 function appFacts(appJson: string): { label: string; value: string }[] {
   const app = parseAppJson(appJson);
@@ -179,14 +200,15 @@ export function registerCompleteProjectCommand(extensionUri: vscode.Uri, state: 
   return vscode.commands.registerCommand(COMPLETE_PROJECT_COMMAND, async (): Promise<ExistingProjectResult | undefined> => {
     let flow: SetupFlow | undefined;
     await runCommand(logger, async () => {
-      const root = await resolveWorkspaceRoot();
-      if (!root) return;
-      const appJson = await readProjectText(root, 'app.json', 1024 * 1024);
-      if (appJson === undefined) {
-        void vscode.window.showWarningMessage('AL Agentura: Keine app.json gefunden. Zuerst das AL-Projekt anlegen (z. B. „AL: Go!“), seinen Ordner öffnen und „Projekt ergänzen“ erneut starten.');
-        return;
-      }
+      const opened = await resolveWorkspaceRoot();
+      if (!opened) return;
       try {
+        const root = await appFolder(opened);
+        const appJson = root && await readProjectText(root, 'app.json', 1024 * 1024);
+        if (!root || appJson === undefined) {
+          void vscode.window.showWarningMessage('AL Agentura: Keine app.json gefunden. Zuerst das AL-Projekt anlegen (z. B. „AL: Go!“), seinen Ordner öffnen und „Projekt ergänzen“ erneut starten.');
+          return;
+        }
         const recorded = await recordedSpec(root);
         const name = safeName(parseAppJson(appJson).name ?? root.path.split('/').filter(Boolean).at(-1) ?? 'Projekt');
         const draft = recorded ? undefined : readDraft(state.get(DRAFT_KEY), name, Date.now());
