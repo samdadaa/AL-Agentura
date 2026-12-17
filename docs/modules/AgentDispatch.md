@@ -44,3 +44,7 @@ Messung mit drei Beispieltickets und Dokumenten aus diesem Repository: manuelles
 
 ## Automatisierte Prüfungen
 `tests/agents.test.cjs` (pur, Panel-Aktionen) und `tests/host/dispatch.cjs` (Host mit Ersatzbefehl für Codex: Abhängigkeit, fremder Fehler, Doppelklick, Wiederholungssperre, unveränderte Ticketdatei).
+
+## Kontextauswahl (ADR 0012)
+
+`core/context/relevance.ts` wählt ohne KI: genannte Pfade, Objektnamen und IDs, seltene Wörter aus Name und Dateiname. Die Liste ist ausdrücklich unvollständig; der Agent sucht von dort aus weiter. Mit gewählten Modulen bleibt der Modulumfang maßgeblich. Deutsche Tickettexte ohne gemeinsame Begriffe mit englischen Objektnamen ergeben nur die Ordnerübersicht.

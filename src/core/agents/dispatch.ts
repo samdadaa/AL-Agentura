@@ -48,11 +48,12 @@ export function planSelection(all: readonly ParsedTicket[], ids: readonly string
 }
 
 /** Appended to the package: how to work, and how the status of the ticket list is kept. */
-export function workingRules(many: boolean, file: string): string {
+export function workingRules(many: boolean, file: string, tools: readonly string[] = []): string {
   return ['## Arbeitsweise', '',
     ...(many ? ['- Gemeinsame Analyse nur einmal durchführen und für alle Tickets wiederverwenden; die Tickets sonst getrennt umsetzen und nachweisen.'] : []),
     `- Ticketstatus in \`${file}\` pflegen: beim Beginn „In Progress“, nach Umsetzung und Prüfung „In Review“ (bzw. die Schreibweise der Datei); „Done“ setzt nur der Mensch.`,
-    '- Nur die genannten Verweise und die für die Aufgabe nötigen Dateien lesen; keine Analyse des gesamten Repositorys.', ''].join('\n');
+    '- Nur die genannten Verweise und die für die Aufgabe nötigen Dateien lesen; keine Analyse des gesamten Repositorys.',
+    ...(tools.length ? [`- Für AL-Symbole, Referenzen und Beziehungen die vorhandenen Werkzeuge ${tools.join(', ')} nutzen, statt Dateien breit zu durchsuchen.`] : []), ''].join('\n');
 }
 
 /**

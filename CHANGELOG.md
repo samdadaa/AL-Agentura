@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Context package: lists only the files and objects the ticket text points to (once each), a folder map and, for UI tickets, the ControlAddIn scripts, instead of up to 100 arbitrary objects and paths.
+- Copilot is pointed to the AL language tools when the AL extension provides them.
+
 ## 2.2.0 – unreleased
 
 - Added: “Send to Agent” in Ticket Management. Select one or more tickets; prerequisites are checked and ordered, the existing context package is built and handed to a new session of the installed agent. Codex and GitHub Copilot start by themselves; Claude Code is only prefilled, you press Enter.

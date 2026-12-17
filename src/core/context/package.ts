@@ -5,6 +5,7 @@ import { describeMeasurement, Measurement, measure } from './measure';
 import { ProjectIndex } from '../intelligence/index';
 import { gatesFor } from '../quality/gates';
 import { AL_STANDARD_PATH, relevantGuidelines } from '../guidelines';
+import { folderMap, MAX_RELEVANT, relevantObjects } from './relevance';
 import { Ticket } from './ticket';
 
 export const DEFAULT_BUDGET = 60000;
@@ -124,18 +125,35 @@ export function buildContextPackage(input: ContextInput): ContextPackage {
 
   const folders = [...selected.map(item => item.folder), ...dependencies.map(module => moduleFolder(input.spec!, module))].filter(Boolean) as string[];
   const inScope = (file: string) => !folders.length || folders.some(folder => file.startsWith(`${folder}/`));
-  const sources = [...new Set([...index.objects.map(object => object.file), ...index.modules.flatMap(module => module.files)])].filter(inScope).sort();
-  if (sources.length > MAX_PATHS) omitted.push({ path: `${sources.length - MAX_PATHS} weitere Quelldateien`, reason: 'Liste auf 100 Pfade begrenzt.' });
-  const sourcePaths = sources.slice(0, MAX_PATHS);
+  const all = [...new Set([...index.objects.map(object => object.file), ...index.modules.flatMap(module => module.files)])].filter(inScope).sort();
+  // Named modules give the scope; without them only what the ticket text points to is listed.
+  const hits = relevantObjects(`${input.ticket.title}\n${input.ticket.body}`, index.objects.filter(object => inScope(object.file)),
+    folders.length ? MAX_PATHS : MAX_RELEVANT * Math.min(3, input.ticket.ids?.length ?? 1));
+  const listed = folders.length ? all : [...new Set(hits.map(object => object.file))];
+  if (listed.length > MAX_PATHS) omitted.push({ path: `${listed.length - MAX_PATHS} weitere Quelldateien`, reason: 'Liste auf 100 Pfade begrenzt.' });
+  const sourcePaths = listed.slice(0, MAX_PATHS);
   const words = selected.map(item => item.folder?.split('/').at(-1)?.toLowerCase()).filter(Boolean) as string[];
-  const tests = index.tests.filter(file => !words.length || words.some(word => file.toLowerCase().includes(word))).slice(0, 20);
+  const covered = sourcePaths.map(file => file.slice(file.lastIndexOf('/') + 1).split('.')[0].toLowerCase());
+  const tests = index.tests.filter(file => words.length ? words.some(word => file.toLowerCase().includes(word))
+    : covered.some(name => file.toLowerCase().includes(name))).slice(0, 20);
   const gates = input.spec ? gatesFor(input.spec).gates.filter(gate => gate.required) : [];
-  const objects = index.objects.filter(object => sourcePaths.includes(object.file)).slice(0, MAX_PATHS);
-  if (objects.length) sections.push(['## Betroffene AL-Objekte', '', ...objects.map(object => `- ${object.type} ${object.id ?? ''} ${object.name}${object.extends ? ` (erweitert ${object.extends})` : ''} – ${object.file}`), ''].join('\n'));
   // Only findings about files in scope (or app-wide ones) belong to this ticket.
   const issues = index.issues.filter(issue => !issue.path || sourcePaths.includes(issue.path) || /(^|\/)app\.json$/.test(issue.path)).slice(0, 20);
   if (issues.length) sections.push(['## Bekannte Hinweise aus der Analyse', '', ...issues.map(issue => `- ${issue.path || '.'}: ${issue.message.replace(/ \(auch ([^)]+)\)/, (match, other: string) => (sourcePaths.includes(other) ? match : ' (auch außerhalb des Ticket-Umfangs)'))}`), ''].join('\n'));
-  sections.push(['## Gezielt lesen (Pfade, Inhalt nicht kopiert)', '', ...(sourcePaths.length ? sourcePaths.map(path => `- ${path}`) : ['- Keine Quelldateien zugeordnet.']),
+  // Each file once, with the objects it declares.
+  const entry = (file: string) => {
+    const objects = index.objects.filter(object => object.file === file)
+      .map(object => `${object.type} ${object.id ?? ''} "${object.name}"${object.extends ? ` erweitert "${object.extends}"` : ''}`.replace('  ', ' '));
+    return objects.length ? `- ${file} (${objects.join('; ')})` : `- ${file}`;
+  };
+  const scripts = [...new Set(index.addIns.flatMap(addIn => addIn.resources.filter(item => item.exists && /\.js$/i.test(item.path))
+    .map(item => { const app = index.objects.find(object => object.file === addIn.file)?.app; return app ? `${app}/${item.path}` : item.path; })))].slice(0, 20);
+  const map = folders.length ? [] : folderMap(all);
+  sections.push([folders.length ? '## Gezielt lesen (Pfade, Inhalt nicht kopiert)' : '## Einstiegspunkte (aus dem Tickettext; Inhalt nicht kopiert)', '',
+    ...(folders.length ? [] : ['Unvollständig: Von hier aus auch Aufrufer, verwendete Objekte, Oberfläche und Tests prüfen, auch in anderen Ordnern.', '']),
+    ...(sourcePaths.length ? sourcePaths.map(entry) : [folders.length ? '- Keine Quelldateien zugeordnet.' : '- Kein Objekt eindeutig zugeordnet; gezielt suchen.']),
+    ...(addInUi && scripts.length ? ['', '### Oberfläche (ControlAddIn-Skripte)', ...scripts.map(path => `- ${path}`)] : []),
+    ...(map.length ? ['', '### AL-Ordner (Anzahl Dateien)', ...map.map(line => `- ${line}`)] : []),
     ...(tests.length ? ['', '### Tests', ...tests.map(path => `- ${path}`)] : []),
     ...(gates.length ? ['', '### Pflichtgates', ...gates.map(gate => `- ${gate.id}: ${gate.title}`)] : []), ''].join('\n'));
 

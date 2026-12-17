@@ -41,6 +41,16 @@ const FIELD_NAMES: Readonly<Record<Field, string>> = { title: 'Titel', status: '
 const LAST_AGENT = 'alAgentura.agents.last', SENT = 'alAgentura.agents.sent';
 const RESEND_GUARD = 10 * 60 * 1000;
 type Sent = Record<string, { readonly agent: string; readonly at: number }>;
+
+/**
+ * The AL extension offers these to Copilot through its running language server. Codex and Claude Code do
+ * not receive them. `lm.tools` is newer than the oldest supported VS Code.
+ */
+function agentAlTools(agent: AgentInfo): string[] {
+  if (agent.id !== 'copilot') return [];
+  const tools = (vscode.lm as unknown as { readonly tools?: readonly { readonly name: string }[] } | undefined)?.tools ?? [];
+  return ['al_symbolsearch', 'al_symbolrelations'].filter(name => tools.some(tool => tool.name === name));
+}
 /** Tickets being handed over right now, across panels of this window. */
 const sending = new Set<string>();
 
@@ -460,7 +470,7 @@ class TicketFlow implements Flow {
       const loaded = await this.loadedInstructions(agent);
       const made = await agentPackage(this.dispatch.extensionUri, this.root, this.file, chosen, this.state, loaded);
       if (!made) throw new DispatchError('Das Kontextpaket konnte nicht erstellt werden: Die Ticketauswahl hat sich geändert.');
-      const prompt = `${made.text}\n${workingRules(chosen.length > 1, this.file)}`;
+      const prompt = `${made.text}\n${workingRules(chosen.length > 1, this.file, agentAlTools(agent))}`;
       const result = await this.dispatch.agents.send(agent.id, { prompt, root: this.root,
         file: vscode.Uri.joinPath(this.root, ...this.file.split('/')), line: selection.tickets[0].line });
       const now = Date.now();
