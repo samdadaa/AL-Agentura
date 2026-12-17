@@ -1,0 +1,24 @@
+# Same gate IDs as local runs. No secrets, no deployment.
+name: quality
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  static-checks:
+    name: Static checks (no AL build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node harness/run.mjs --static
+  # Stays "skipped" until a runner with AL Language, .NET and symbols exists and the
+  # repository variable AL_BUILD_RUNNER holds its label. A skipped job proves nothing about AL.
+  al-build:
+    name: AL build and analyzers
+    if: vars.AL_BUILD_RUNNER != ''
+    runs-on: ${{ vars.AL_BUILD_RUNNER }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: node harness/run.mjs --build

@@ -1,3 +1,4 @@
+import { L } from '../locale';
 export type GateStatus = 'pass' | 'fail' | 'blocked' | 'skipped' | 'cancelled' | 'not_applicable';
 export interface GateResult {
   readonly id: string; readonly title: string; readonly required: boolean; readonly status: GateStatus; readonly kind?: string;
@@ -12,7 +13,7 @@ export function parseGateReport(text: string): GateReport {
   const data = JSON.parse(text) as GateReport & { contractVersion?: number };
   const statuses = ['pass', 'fail', 'blocked', 'skipped', 'cancelled', 'not_applicable'];
   if (data?.contractVersion !== 1 || !statuses.includes(data.status) || !Array.isArray(data.results) ||
-      data.results.some(r => typeof r?.id !== 'string' || !statuses.includes(r.status))) throw new Error('Unerwartete Runner-Ausgabe.');
+      data.results.some(r => typeof r?.id !== 'string' || !statuses.includes(r.status))) throw new Error(L('Unerwartete Runner-Ausgabe.', 'Unexpected runner output.'));
   return data;
 }
 

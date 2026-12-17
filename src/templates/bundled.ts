@@ -4,6 +4,7 @@ import { ProfileCatalog, TemplateManifest } from '../core/templateModels';
 import { resolveProfile } from '../core/profileValidation';
 import { loadManifest, loadProfileCatalog } from './catalog';
 import { ArchitectureTemplates, TEMPLATE_FILES, templateSegments } from '../core/architecture/generate';
+import { L, language } from '../core/locale';
 
 export interface BundledTemplates {
   readonly catalog: ProfileCatalog;
@@ -19,12 +20,14 @@ export async function loadBundledTemplates(extensionUri: vscode.Uri): Promise<Bu
   async function read(...segments: string[]): Promise<string> {
     return new TextDecoder('utf-8', { fatal: true }).decode(await vscode.workspace.fs.readFile(vscode.Uri.joinPath(root, ...segments)));
   }
+  // Wording comes in two languages, manifests and the gitignore are the same for both.
+  const localized = language() === 'en' ? ['en'] : [];
   const catalog = loadProfileCatalog(await read('profiles.json'));
   const ids = [...new Set(catalog.profiles.flatMap(profile => profile.manifestIds))];
   const manifests: TemplateManifest[] = [];
   for (const id of ids) {
     const manifest = loadManifest(await read(id, 'manifest.json'));
-    if (manifest.id !== id) throw new Error('Ausgeliefertes Manifest stimmt nicht mit Katalog überein.');
+    if (manifest.id !== id) throw new Error(L('Ausgeliefertes Manifest stimmt nicht mit Katalog überein.', 'The shipped manifest does not match the catalogue.'));
     manifests.push(manifest);
   }
   for (const profile of catalog.profiles) resolveProfile(profile.id, catalog, manifests);
@@ -35,15 +38,15 @@ export async function loadBundledTemplates(extensionUri: vscode.Uri): Promise<Bu
   ];
   const agentDocs: Record<string, string> = {};
   for (const path of templatePaths) {
-    const content = await read('agent-docs', ...path.split('/'));
+    const content = await read(...localized, 'agent-docs', ...path.split('/'));
     if (!content.trim() || /\{\{(?!PROJECT_NAME\}\})[^{}]+\}\}/.test(content)) {
-      throw new Error(`Unvollständige Agenten-Vorlage: ${path}`);
+      throw new Error(L(`Unvollständige Agenten-Vorlage: ${path}`, `Incomplete agent template: ${path}`));
     }
     agentDocs[path] = content;
   }
   const existingContents: Record<string, string> = {};
-  for (const id of Object.keys(EXISTING_DOCUMENT_TOKENS)) existingContents[id] = await read('existing-project', `${id}.md`);
-  const existingDocs = loadExistingDocumentationTemplates(await read('existing-project', 'version.json'), existingContents);
+  for (const id of Object.keys(EXISTING_DOCUMENT_TOKENS)) existingContents[id] = await read(...localized, 'existing-project', `${id}.md`);
+  const existingDocs = loadExistingDocumentationTemplates(await read(...localized, 'existing-project', 'version.json'), existingContents);
   const files: Record<string, string> = {};
   for (const id of TEMPLATE_FILES) files[id] = await read(...templateSegments(id));
   return { catalog, manifests, gitignore: await read('al.gitignore'), agentDocs, existingDocs, architecture: { version: '1.0', files } };

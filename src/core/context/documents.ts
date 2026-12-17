@@ -2,7 +2,7 @@
 import { contentHash, GENERATED_MARKER } from '../architecture/generate';
 import { ArchitectureSpec } from '../architecture/spec';
 
-const PLACEHOLDER = /_Offen|_Keine Beschreibung|_Verantwortung offen|\|\s*offen\s*\|/i;
+const PLACEHOLDER = /_Offen|_Open|_Keine Beschreibung|_No description|_Verantwortung offen|_Responsibility open|\|\s*(offen|open)\s*\|/i;
 
 /**
  * A generated document that nobody has edited and that still consists of open placeholders is left out.

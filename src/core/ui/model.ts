@@ -30,7 +30,9 @@ export interface Item {
   readonly open?: string;
 }
 
-export interface Row { readonly open: string; readonly title: string; /** Checkbox in front of the row; the id names the state a click asks for. */ readonly pick?: { readonly id: string; readonly checked: boolean; readonly disabled?: boolean }; readonly cells: readonly (Cell & { readonly progress?: number })[] }
+export interface Row { readonly open: string; readonly title: string; /** Checkbox in front of the row; the id names the state a click asks for. */ readonly pick?: { readonly id: string; readonly checked: boolean; readonly disabled?: boolean }; readonly cells: readonly RowCell[] }
+/** A cell with `choice` is a drop-down that acts at once. */
+export type RowCell = Cell & { readonly progress?: number; readonly choice?: { readonly id: string; readonly label: string; readonly options: readonly Option[] } };
 
 export type Block =
   | { readonly kind: 'text'; readonly text: string; readonly tone?: Tone; /** Keeps line breaks. */ readonly preserve?: boolean }

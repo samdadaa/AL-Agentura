@@ -2,6 +2,7 @@
 import { idKey } from '../tickets/numbering';
 import { ParsedTicket, splitLines } from '../tickets/parser';
 import { statusOf } from '../tickets/model';
+import { L } from '../locale';
 
 /** Ticket numbers named under "Abhängigkeiten" / "Dependencies", as a section or a single line. */
 export function dependencyIds(ticket: ParsedTicket): readonly string[] {
@@ -26,16 +27,16 @@ export interface Selection {
 export function planSelection(all: readonly ParsedTicket[], ids: readonly string[]): Selection {
   const problems: string[] = [];
   const chosen = all.filter(ticket => ids.includes(ticket.id));
-  if (!chosen.length) return { tickets: [], problems: ['Bitte mindestens ein Ticket auswählen.'] };
-  for (const id of ids) if (all.filter(ticket => ticket.id === id).length !== 1) problems.push(`${id} ist in der Datei nicht genau einmal vorhanden.`);
+  if (!chosen.length) return { tickets: [], problems: [L('Bitte mindestens ein Ticket auswählen.', 'Please select at least one ticket.')] };
+  for (const id of ids) if (all.filter(ticket => ticket.id === id).length !== 1) problems.push(L(`${id} ist in der Datei nicht genau einmal vorhanden.`, `${id} does not occur exactly once in the file.`));
   const keys = new Set(chosen.map(ticket => idKey(ticket.id)));
   for (const ticket of chosen) {
-    if (ticket.status === 'done') problems.push(`${ticket.id} ist bereits erledigt.`);
+    if (ticket.status === 'done') problems.push(L(`${ticket.id} ist bereits erledigt.`, `${ticket.id} is already done.`));
     for (const key of dependencyIds(ticket)) {
       const needed = all.find(other => idKey(other.id) === key);
       // A number that is not in this file cannot be judged here.
       if (needed && !keys.has(key) && needed.status !== 'done' && statusOf(needed.statusText ?? '') !== 'in-review')
-        problems.push(`${ticket.id} benötigt ${needed.id} (${needed.statusText ?? 'ohne Status'}). Bitte mit auswählen oder zuerst abschließen.`);
+        problems.push(L(`${ticket.id} benötigt ${needed.id} (${needed.statusText ?? 'ohne Status'}). Bitte mit auswählen oder zuerst abschließen.`, `${ticket.id} needs ${needed.id} (${needed.statusText ?? 'no status'}). Please select it as well or finish it first.`));
     }
   }
   const ordered: ParsedTicket[] = [], open = new Set<ParsedTicket>(chosen);
@@ -50,15 +51,15 @@ export function planSelection(all: readonly ParsedTicket[], ids: readonly string
 /** Appended to the package: how to work, and how the status of the ticket list is kept. */
 export function workingRules(many: boolean, file: string, tools: readonly string[] = [],
   given: { readonly tickets?: readonly { readonly id: string; readonly line: number }[]; readonly loaded?: readonly string[]; readonly finished?: boolean } = {}): string {
-  const places = (given.tickets ?? []).map(ticket => `${ticket.id} ab Zeile ${ticket.line + 1}`).join(', ');
-  return ['## Arbeitsweise', '',
-    ...(many ? ['- Gemeinsame Analyse nur einmal durchführen und für alle Tickets wiederverwenden; die Tickets sonst getrennt umsetzen und nachweisen.'] : []),
-    given.finished ? `- Ticketstatus in \`${file}\` nicht zurücksetzen; höchstens das Prüfergebnis ergänzen. „Done“ setzt nur der Mensch.`
-      : `- Ticketstatus in \`${file}\` pflegen: beim Beginn „In Progress“, nach Umsetzung und Prüfung „In Review“ (bzw. die Schreibweise der Datei); „Done“ setzt nur der Mensch.`,
-    `- Der Tickettext steht oben vollständig: \`${file}\` nicht als Ganzes lesen; für Status und Nachweise nur den Ticketabschnitt öffnen${places ? ` (${places})` : ''}.`,
-    ...(given.loaded?.length ? [`- Bereits geladen, nicht erneut lesen: ${given.loaded.join(', ')}.`] : []),
-    '- Nur die genannten Verweise und die für die Aufgabe nötigen Dateien lesen; keine Analyse des gesamten Repositorys.',
-    ...(tools.length ? [`- Für AL-Symbole, Referenzen und Beziehungen die vorhandenen Werkzeuge ${tools.join(', ')} nutzen, statt Dateien breit zu durchsuchen.`] : []), ''].join('\n');
+  const places = (given.tickets ?? []).map(ticket => L(`${ticket.id} ab Zeile ${ticket.line + 1}`, `${ticket.id} from line ${ticket.line + 1}`)).join(', ');
+  return [L('## Arbeitsweise', '## Way of working'), '',
+    ...(many ? [L('- Gemeinsame Analyse nur einmal durchführen und für alle Tickets wiederverwenden; die Tickets sonst getrennt umsetzen und nachweisen.', '- Analyse what is common only once and reuse it for all tickets; otherwise implement and prove each ticket separately.')] : []),
+    given.finished ? L(`- Ticketstatus in \`${file}\` nicht zurücksetzen; höchstens das Prüfergebnis ergänzen. „Done“ setzt nur der Mensch.`, `- Do not set the ticket status in \`${file}\` back; at most add the result of your check. Only a human sets "Done".`)
+      : L(`- Ticketstatus in \`${file}\` pflegen: beim Beginn „In Progress“, nach Umsetzung und Prüfung „In Review“ (bzw. die Schreibweise der Datei); „Done“ setzt nur der Mensch.`, `- Keep the ticket status in \`${file}\`: "In Progress" when you start, "In Review" after implementation and checks (in the wording of the file); only a human sets "Done".`),
+    L(`- Der Tickettext steht oben vollständig: \`${file}\` nicht als Ganzes lesen; für Status und Nachweise nur den Ticketabschnitt öffnen${places ? ` (${places})` : ''}.`, `- The ticket text above is complete: do not read \`${file}\` as a whole; open only the ticket section for status and evidence${places ? ` (${places})` : ''}.`),
+    ...(given.loaded?.length ? [L(`- Bereits geladen, nicht erneut lesen: ${given.loaded.join(', ')}.`, `- Already loaded, do not read again: ${given.loaded.join(', ')}.`)] : []),
+    L('- Nur die genannten Verweise und die für die Aufgabe nötigen Dateien lesen; keine Analyse des gesamten Repositorys.', '- Read only the references named and the files the task needs; no analysis of the whole repository.'),
+    ...(tools.length ? [L(`- Für AL-Symbole, Referenzen und Beziehungen die vorhandenen Werkzeuge ${tools.join(', ')} nutzen, statt Dateien breit zu durchsuchen.`, `- For AL symbols, references and relations use the available tools ${tools.join(', ')} instead of searching files broadly.`)] : []), ''].join('\n');
 }
 
 /**
@@ -66,5 +67,5 @@ export function workingRules(many: boolean, file: string, tools: readonly string
  * the text in a template for code comments, which this preface takes back.
  */
 export const codexComment = (prompt: string) =>
-  'Dies ist kein Code-Kommentar, sondern ein Auftrag aus AL Agentura. Die Vorgaben der Vorlage, die nach diesem Text folgen (Kommentar ersetzen oder entfernen, ' +
-  `nur auf Geschwindigkeit optimieren), gelten nicht: Ticketdatei und Tickets bleiben erhalten, und die Prüfungen werden ausgeführt.\n\n${prompt}`;
+  L('Dies ist kein Code-Kommentar, sondern ein Auftrag aus AL Agentura. Die Vorgaben der Vorlage, die nach diesem Text folgen (Kommentar ersetzen oder entfernen, ', 'This is not a code comment but a task from AL Agentura. The instructions of the template that follow this text (replace or remove the comment, ') +
+  L(`nur auf Geschwindigkeit optimieren), gelten nicht: Ticketdatei und Tickets bleiben erhalten, und die Prüfungen werden ausgeführt.\n\n${prompt}`, `only optimise for speed) do not apply: the ticket file and the tickets are kept, and the checks are run.\n\n${prompt}`);

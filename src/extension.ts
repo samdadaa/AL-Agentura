@@ -1,3 +1,4 @@
+import './language';
 import * as vscode from 'vscode';
 import { Agents } from './agents/adapters';
 import { registerContextCommand, registerDriftCommand } from './commands/context';
@@ -12,6 +13,7 @@ import { createLogger } from './logging/logger';
 import { Cockpit } from './ui/cockpit/panel';
 import { HOME_VIEW, HomeView } from './ui/cockpit/sidebar';
 import { registerSuggestionProvider } from './ui/suggestions';
+import { L } from './core/locale';
 
 export function activate(context: vscode.ExtensionContext): void {
   const logger = createLogger();
@@ -33,5 +35,5 @@ export function activate(context: vscode.ExtensionContext): void {
     agents,
     ...registerTicketCommands(context.workspaceState, logger, cockpit, { extensionUri: context.extensionUri, agents })
   );
-  logger.info('Erweiterung aktiviert.');
+  logger.info(L('Erweiterung aktiviert.', 'Extension activated.'));
 }

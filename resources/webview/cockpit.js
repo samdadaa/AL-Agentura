@@ -19,7 +19,10 @@
     info: 'M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13z M8 7v4.5 M8 4.8v.01', list: 'M5 4h9 M5 8h9 M5 12h9 M2 4v.01 M2 8v.01 M2 12v.01',
     copy: 'M5.5 5.5h8v8h-8z M2.5 10.5v-8h8', open: 'M9 2.5h4.5V7 M13.5 2.5L7 9 M12 9.5v4h-9v-9h4'
   };
-  var STATUS = { create: 'Neu', present: 'Vorhanden', skip: 'Übersprungen', conflict: 'Konflikt', implicit: 'Übergeordnet' };
+  // The extension writes the VS Code language into the page.
+  var german = !document.documentElement || document.documentElement.lang !== 'en';
+  var L = function (de, en) { return german ? de : en; };
+  var STATUS = { create: L('Neu', 'New'), present: L('Vorhanden', 'Present'), skip: L('Übersprungen', 'Skipped'), conflict: L('Konflikt', 'Conflict'), implicit: L('Übergeordnet', 'Parent') };
   var TONE_MARK = { ok: '✔', warn: '!', error: '✖', info: 'i', muted: '' };
 
   function el(tag, className, children, attrs) {
@@ -80,7 +83,7 @@
     var counts = block.tree.counts;
     var chips = [['create', counts.create], ['present', counts.present], ['skip', counts.skip], ['conflict', counts.conflict]].filter(function (pair) { return pair[1] > 0; })
       .map(function (pair) { return el('li', 'chip' + (pair[0] === 'conflict' ? ' t-error' : pair[0] === 'create' ? ' t-ok' : ' t-muted'), pair[1] + ' ' + STATUS[pair[0]]); });
-    var list = el('ul', 'tree', null, { role: 'tree', 'aria-label': 'Projektstruktur' });
+    var list = el('ul', 'tree', null, { role: 'tree', 'aria-label': L('Projektstruktur', 'Project structure') });
     function hasConflict(node) { return node.status === 'conflict' || node.children.some(hasConflict); }
     function add(parent, node, depth) {
       if (node.name === '.gitkeep' && node.status !== 'conflict') return;
@@ -151,7 +154,7 @@
       case 'group': return group(block);
       case 'items': return el('ul', 'items', block.items.map(function (item) {
         var bar = null;
-        if (item.progress !== undefined) { bar = el('progress', '', null, { max: 100, value: item.progress, 'aria-label': 'Fortschritt' }); }
+        if (item.progress !== undefined) { bar = el('progress', '', null, { max: 100, value: item.progress, 'aria-label': L('Fortschritt', 'Progress') }); }
         var text = [el('strong', '', item.title), item.meta ? el('span', 'hint', item.meta) : null];
         return el('li', 'item' + (item.open ? ' clickable' : ''), [
           item.open ? el('button', 'item-main', text, { type: 'button', 'data-action': item.open }) : el('div', 'item-main', text),
@@ -163,14 +166,23 @@
         el('div', 'tlist-head', block.columns.map(function (column) { return el('span', '', column); }), { 'aria-hidden': 'true' }),
         el('ul', '', block.rows.map(function (row) {
           var cells = row.cells.map(function (value, index) {
-            return el('span', 'tlist-cell', [el('span', 'cell-label', block.columns[index + 1] + ': '),
+            var label = el('span', 'cell-label', block.columns[index + 1] + ': ');
+            if (value.choice) {
+              var select = el('select', 'tlist-choice' + tone(value.tone), value.choice.options.map(function (option) { var node = el('option', '', option.label, { value: option.id }); node.selected = !!option.selected; return node; }),
+                { 'data-choice': value.choice.id, 'aria-label': value.choice.label });
+              var chosen = value.choice.options.filter(function (option) { return option.selected; })[0];
+              if (chosen) select.setAttribute('data-value', chosen.id);
+              return el('span', 'tlist-cell', [label, select]);
+            }
+            return el('span', 'tlist-cell', [label,
               value.progress !== undefined ? el('progress', '', null, { max: 100, value: value.progress, 'aria-hidden': 'true' }) : null,
               el('span', value.tone ? 'badge' + tone(value.tone) : '', value.text)]);
           });
-          var main = el('button', 'tlist-row', [el('strong', 'tlist-title', row.title)].concat(cells), { type: 'button', 'data-action': row.open });
+          // A drop-down cannot sit inside a button: the title is the button, the rest of the row opens on a mouse click.
+          var main = el('div', 'tlist-row', [el('button', 'tlist-title', row.title, { type: 'button', 'data-action': row.open })].concat(cells), { 'data-action': row.open });
           var box = null;
           if (row.pick) {
-            box = el('input', 'tlist-pick', null, { type: 'checkbox', 'data-pick': row.pick.id, disabled: row.pick.disabled, 'aria-label': 'Für Agent auswählen: ' + row.title });
+            box = el('input', 'tlist-pick', null, { type: 'checkbox', 'data-pick': row.pick.id, disabled: row.pick.disabled, 'aria-label': L('Ticket auswählen: ', 'Select ticket: ') + row.title });
             box.checked = row.pick.checked;
           }
           return el('li', box ? 'pickable' : '', [box, main], { 'data-key': 'rw:' + row.open });
@@ -194,7 +206,7 @@
           el('span', 'step-text', [el('strong', '', step.title), step.summary ? el('span', 'hint', step.summary) : null])],
         { type: 'button', 'data-step': step.id, 'aria-current': step.state === 'current' ? 'step' : undefined });
         return el('li', 's-' + step.state, button, { 'data-key': 'st:' + step.id });
-      })), { 'aria-label': 'Schritte' });
+      })), { 'aria-label': L('Schritte', 'Steps') });
     }
     var fixed = model.scrollLast && model.blocks.length ? model.blocks.slice(0, -1) : model.blocks;
     var scrolled = model.scrollLast && model.blocks.length ? model.blocks.slice(-1) : [];
@@ -274,6 +286,7 @@
     if (treeButton) { var id = treeButton.getAttribute('data-tree'); treeOpen[id] = treeButton.getAttribute('data-open') !== '1'; if (page) show(page); return; }
     var pick = closest(event.target, '[data-pick]');
     if (pick) { send({ type: 'action', id: pick.getAttribute('data-pick') }); return; }
+    if (closest(event.target, 'select')) return;
     var action = closest(event.target, '[data-action]');
     if (action && !action.disabled) { send({ type: 'action', id: action.getAttribute('data-action') }); return; }
     var step = closest(event.target, '[data-step]');

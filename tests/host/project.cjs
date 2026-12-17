@@ -61,7 +61,7 @@ exports.run = async function (extension) {
     assert.equal(missingContext.state, 'incomplete');
     assert.equal(missingContext.appJson, undefined);
     assert.equal(missingContext.appJsonStatus, 'missing');
-    assert.match(missingContext.issues[0].message, /keine app.json/);
+    assert.match(missingContext.issues[0].message, /keine app.json|no app.json/);
     for (const uri of ['https://example.test/project', 'file:///tmp/project?query=x', 'file:///tmp/project#fragment', 'file:///tmp/../escape']) {
       assert.throws(() => validateRootUri(vscode.Uri.parse(uri)));
     }

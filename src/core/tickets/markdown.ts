@@ -2,6 +2,7 @@ import { FILE_HINT } from './format';
 import { safeBlock } from './input';
 import { ChecklistItem, Conventions, formatDate, PRIORITY_LABELS, STATUS_LABELS, TicketData } from './model';
 import { fenced, SECTION_TITLES, SectionKey, splitLines } from './parser';
+import { L } from '../locale';
 
 export const checklist = (items: readonly ChecklistItem[]) => items.map(item => `- [${item.completed ? 'x' : ' '}] ${item.text}`).join('\n');
 
@@ -25,7 +26,7 @@ export function renderTicket(ticket: TicketData, conventions: Conventions): stri
 /** Adds the ticket at the end. Everything that was there stays exactly as it was. */
 export function appendTicket(existing: string, block: string): string {
   const lines = splitLines(existing);
-  if (fenced(lines).open) throw new Error('Die Ticketdatei endet in einem nicht geschlossenen Codeblock. Bitte zuerst den Block schließen.');
+  if (fenced(lines).open) throw new Error(L('Die Ticketdatei endet in einem nicht geschlossenen Codeblock. Bitte zuerst den Block schließen.', 'The ticket file ends in an unclosed code block. Please close the block first.'));
   const eol = /\r\n/.test(existing) ? '\r\n' : '\n';
   const added = block.replace(/\n/g, eol);
   const content = existing.replace(/^\uFEFF/, '');

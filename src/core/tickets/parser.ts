@@ -105,7 +105,7 @@ export function detectConventions(text: string): Conventions {
   const created = last(tickets.map(ticket => ticket.createdText));
   // "Normal" is shared by nobody else, so it counts as the English table it belongs to.
   return {
-    language: english && !german ? 'en' : DEFAULT_CONVENTIONS.language,
+    language: english === german ? DEFAULT_CONVENTIONS.language : english ? 'en' : 'de',
     status: last(tickets.map(ticket => labelOf(ticket.statusText, STATUS_LABELS, ['en', 'de'] as const))) ?? DEFAULT_CONVENTIONS.status,
     priority: last(tickets.map(ticket => labelOf(ticket.priorityText, PRIORITY_LABELS, ['en', 'de', 'p'] as const))) ?? DEFAULT_CONVENTIONS.priority,
     date: created && /^\d{4}-\d{2}-\d{2}$/.test(created) ? 'iso' : DEFAULT_CONVENTIONS.date,

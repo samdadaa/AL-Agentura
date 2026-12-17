@@ -46,12 +46,12 @@ function referencedIcons(manifest) {
 function checkVsix(file) {
   const manifest=require('../package.json'); const bytes=fs.readFileSync(file); const entries=readZip(bytes);
   const allowed=name=>name==='[Content_Types].xml'||name==='extension.vsixmanifest'||
-    /^extension\/(?:package\.json|readme\.md|changelog\.md|license(?:\.txt)?|assets\/Logo\.png)$/i.test(name)||
+    /^extension\/(?:package\.json|package\.nls(?:\.de)?\.json|readme\.de\.md|readme\.md|changelog\.md|license(?:\.txt)?|assets\/Logo\.png)$/i.test(name)||
     /^extension\/assets\/screenshots\/[a-z0-9-]+\.png$/.test(name)||
     /^extension\/out\/[\w/.-]+\.js$/.test(name)||/^extension\/resources\/(?:webview\/cockpit\.(?:js|css)|icons\/agentura(?:-color)?\.svg)$/.test(name)||/^extension\/resources\/templates\/[\w/.-]+\.(?:json|md|gitignore|js|mjs|css|al|yml)$/.test(name);
   for(const name of entries.keys()) if(!allowed(name)) throw new Error(`Unerwartete Datei im VSIX: ${name}`);
   const find=name=>[...entries.keys()].find(key=>key.toLowerCase()===name.toLowerCase());
-  for(const file of ['README.md','CHANGELOG.md','LICENSE',...walk(path.join(root,'assets')).filter(file=>!path.basename(file).startsWith('.')).map(file=>path.relative(root,file)),...walk(path.join(root,'out')).filter(file=>file.endsWith('.js')).map(file=>path.relative(root,file)),
+  for(const file of ['README.md','README.de.md','package.nls.json','package.nls.de.json','CHANGELOG.md','LICENSE',...walk(path.join(root,'assets')).filter(file=>!path.basename(file).startsWith('.')).map(file=>path.relative(root,file)),...walk(path.join(root,'out')).filter(file=>file.endsWith('.js')).map(file=>path.relative(root,file)),
     ...walk(path.join(root,'resources')).filter(file=>!path.basename(file).startsWith('.')).map(file=>path.relative(root,file))]) {
     const key=find('extension/'+file.split(path.sep).join('/')) || (file==='LICENSE' ? find('extension/LICENSE.txt') : undefined);
     if(!key||!entries.get(key).equals(fs.readFileSync(path.join(root,file)))) throw new Error(`Fehlende/veraltete Paketdatei: ${file}`);

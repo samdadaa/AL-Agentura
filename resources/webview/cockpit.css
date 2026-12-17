@@ -131,12 +131,15 @@ body.vscode-dark, body.vscode-high-contrast:not(.vscode-high-contrast-light) { c
 .tlist { container-type: inline-size; }
 .tlist ul { list-style: none; margin: 0; padding: 0; }
 .tlist li { border-bottom: 1px solid var(--vscode-panel-border, rgba(128,128,128,.25)); }
-.tlist-head, .tlist-row { display: grid; grid-template-columns: minmax(160px, 1fr) 100px 72px 96px 84px 92px; gap: 10px; align-items: center; }
+.tlist-head, .tlist-row { display: grid; grid-template-columns: minmax(160px, 1fr) 124px 72px 96px 84px 92px; gap: 10px; align-items: center; }
 .tlist-head { padding: 4px; color: var(--vscode-descriptionForeground); font-size: .92em; font-weight: 600; border-bottom: 1px solid var(--vscode-panel-border, rgba(128,128,128,.25)); }
-.tlist-row { all: unset; box-sizing: border-box; position: relative; display: grid; grid-template-columns: minmax(160px, 1fr) 100px 72px 96px 84px 92px; gap: 10px; align-items: center; width: 100%; padding: 6px 4px; cursor: pointer; border-radius: 3px; }
+.tlist-row { all: unset; box-sizing: border-box; position: relative; display: grid; grid-template-columns: minmax(160px, 1fr) 124px 72px 96px 84px 92px; gap: 10px; align-items: center; width: 100%; padding: 6px 4px; cursor: pointer; border-radius: 3px; }
 .tlist-row:hover { background: var(--vscode-list-hoverBackground); }
-.tlist-row:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
-.tlist-title { min-width: 0; overflow-wrap: anywhere; }
+.tlist-title { all: unset; min-width: 0; overflow-wrap: anywhere; font-weight: 600; cursor: pointer; }
+.tlist-title:focus-visible { outline: 1px solid var(--vscode-focusBorder); }
+.tlist-choice { font: inherit; width: 100%; max-width: 100%; padding: 1px 2px; cursor: pointer; border-radius: 4px; color: var(--tone, var(--vscode-dropdown-foreground)); background: var(--vscode-dropdown-background); border: 1px solid var(--vscode-dropdown-border, var(--vscode-panel-border, transparent)); }
+.tlist-choice option { color: var(--vscode-dropdown-foreground); }
+.tlist-choice:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
 .tlist-cell { display: flex; gap: 4px; align-items: center; min-width: 0; }
 .tlist-cell progress { width: 48px; height: 6px; accent-color: var(--vscode-button-background); }
 .cell-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -147,6 +150,7 @@ li.pickable { display: grid; grid-template-columns: 20px 1fr; align-items: cente
   .tlist-head { display: none; }
   .tlist-row { display: flex; flex-wrap: wrap; gap: 4px 14px; }
   .tlist-title { flex: 1 0 100%; }
+  .tlist-choice { width: auto; }
   .cell-label { position: static; width: auto; height: auto; clip-path: none; color: var(--vscode-descriptionForeground); }
 }
 @media (max-width: 640px) {

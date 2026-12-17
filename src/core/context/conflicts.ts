@@ -1,7 +1,7 @@
 /** Project rules that ask for more reading than a context package names. They are reported, never overridden. */
 
 /** Heading of the generated AGENTS.md that lets a context package replace the general reading list. */
-const AUTHORIZED = /^##\s+Liegt ein Kontextpaket vor\s*$/m;
+const AUTHORIZED = /^##\s+(Liegt ein Kontextpaket vor|If there is a context package)\s*$/m;
 const HEADING = /^#{1,3}\s.*(pflichtlektüre|vor jeder (änderung|arbeit)|before (any|every|each) (change|task)|must read|mandatory reading)/i;
 /** Documents whose unconditional reading a focused package is meant to avoid. */
 const BROAD = /docs\/(PROJECT|ARCHITECTURE|QUALITY|AGENT_START|INTERFACES|TESTS)\.md|TODO\.md|\bREADME\.md|docs\/modules\//g;

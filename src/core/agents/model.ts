@@ -1,3 +1,4 @@
+import { L } from '../locale';
 /** What an installed agent extension can do, derived only from what VS Code lists about it. Pure; nothing is activated. */
 export type AgentId = 'codex' | 'copilot' | 'claude';
 /** 'auto' starts a new session by itself; 'prefill' only fills the input and the user sends. */
@@ -38,8 +39,8 @@ const DEFINITIONS: readonly Definition[] = [
   { id: 'codex', label: 'Codex', extension: 'openai.chatgpt', level: 'auto', verified: true, commands: ['chatgpt.implementTodo'] },
   { id: 'copilot', label: 'GitHub Copilot', extension: 'github.copilot-chat', level: 'auto', verified: true,
     commands: ['workbench.action.chat.newChat', 'workbench.action.chat.open'],
-    problem: facts => facts.chatDisabled ? 'Die Chat-Funktionen sind in VS Code abgeschaltet.'
-      : atLeast(facts.vscodeVersion, 1, 102) ? undefined : 'Benötigt VS Code 1.102 oder neuer.' },
+    problem: facts => facts.chatDisabled ? L('Die Chat-Funktionen sind in VS Code abgeschaltet.', 'The chat features are switched off in VS Code.')
+      : atLeast(facts.vscodeVersion, 1, 102) ? undefined : L('Benötigt VS Code 1.102 oder neuer.', 'Requires VS Code 1.102 or newer.') },
   { id: 'claude', label: 'Claude Code', extension: 'anthropic.claude-code', level: 'prefill', verified: true, commands: ['claude-vscode.primaryEditor.open'] }
 ];
 
@@ -50,7 +51,7 @@ export function detectAgents(facts: HostFacts): readonly AgentInfo[] {
     if (version === undefined) return [];
     const problem = definition.commands.every(command => facts.commands.has(command))
       ? definition.problem?.(facts)
-      : `Version ${version} bietet die benötigte Schnittstelle nicht.`;
+      : L(`Version ${version} bietet die benötigte Schnittstelle nicht.`, `Version ${version} does not offer the required interface.`);
     return [{ id: definition.id, label: definition.label, level: definition.level, verified: definition.verified, version, ...(problem ? { problem } : {}) }];
   });
 }
@@ -68,8 +69,8 @@ export function defaultAgent(agents: readonly AgentInfo[], chosen?: string, last
   return usable.find(agent => agent.id === chosen) ?? usable.find(agent => agent.id === last) ?? usable.find(agent => agent.level === 'auto') ?? usable[0];
 }
 
-export const agentOption = (agent: AgentInfo) => `${agent.label}${agent.level === 'prefill' ? ' (nur vorausfüllen)' : agent.verified ? '' : ' (noch nicht erprobt)'}`;
-export const sendLabel = (agent: AgentInfo) => agent.level === 'prefill' ? `In ${agent.label} vorbereiten` : `Send to Agent · ${agent.label}`;
+export const agentOption = (agent: AgentInfo) => L(`${agent.label}${agent.level === 'prefill' ? ' (nur vorausfüllen)' : agent.verified ? '' : ' (noch nicht erprobt)'}`, `${agent.label}${agent.level === 'prefill' ? ' (pre-fill only)' : agent.verified ? '' : ' (not yet proven)'}`);
+export const sendLabel = (agent: AgentInfo) => agent.level === 'prefill' ? L(`In ${agent.label} vorbereiten`, `Prepare in ${agent.label}`) : `Send to Agent · ${agent.label}`;
 
 export interface DispatchResult {
   /** 'sent': handed over, the agent does not confirm; 'started': VS Code accepted the request; 'prepared': the user still sends. */

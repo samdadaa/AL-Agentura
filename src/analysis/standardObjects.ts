@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { Confirmation, ConfirmedObject, isBaseObject, linkingEvents, namedObject, plain, standardObject, StandardObject, SymbolHit, symbolHits, Wanted } from '../core/context/standard';
+import { L } from '../core/locale';
 
 /**
  * The only place that talks to the Microsoft AL extension about standard symbols. It uses the extension's
@@ -62,8 +63,8 @@ export async function confirmStandardObjects(apps: readonly vscode.Uri[], projec
   if (!wanted.length) return { objects: [] };
   const none = (unavailable: string): Confirmation => ({ objects: [], unavailable });
   const extension = vscode.extensions.getExtension(EXTENSION);
-  if (!extension) return none('die AL-Extension ist nicht installiert');
-  if (!loadable(apps)) return none('kein Ordner mit app.json ist als Workspace-Ordner geöffnet');
+  if (!extension) return none(L('die AL-Extension ist nicht installiert', 'the AL extension is not installed'));
+  if (!loadable(apps)) return none(L('kein Ordner mit app.json ist als Workspace-Ordner geöffnet', 'no folder with app.json is open as a workspace folder'));
   const objects: ConfirmedObject[] = [];
   let answered = false, broken = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -71,7 +72,7 @@ export async function confirmStandardObjects(apps: readonly vscode.Uri[], projec
   const work = async (): Promise<string | undefined> => {
     if (!extension.isActive) await extension.activate();
     const tools = api();
-    if (!tools?.tools.some(tool => tool.name === TOOL)) return 'diese VS-Code- oder AL-Version bietet die Symbolsuche nicht an';
+    if (!tools?.tools.some(tool => tool.name === TOOL)) return L('diese VS-Code- oder AL-Version bietet die Symbolsuche nicht an', 'this VS Code or AL version does not offer symbol search');
     for (const item of wanted) {
       const kinds = item.kinds.map(kind => `${kind[0].toUpperCase()}${kind.slice(1)}`);
       let hit: SymbolHit | undefined;
@@ -97,9 +98,9 @@ export async function confirmStandardObjects(apps: readonly vscode.Uri[], projec
   clearTimeout(timer);
   const result = [...objects];
   if (problem) return none(problem);
-  if (!answered) return { objects: result, unavailable: 'der AL-Sprachdienst war noch nicht fertig' };
+  if (!answered) return { objects: result, unavailable: L('der AL-Sprachdienst war noch nicht fertig', 'the AL language service was not ready yet') };
   if (result.length === wanted.length) return { objects: result };
-  return { objects: result, unavailable: broken ? 'die Antwort des AL-Sprachdienstes war nicht verwendbar' : result.length ? 'kein Objekt dieses Namens' : 'nicht in den Symbolen gefunden (Symbole geladen?)' };
+  return { objects: result, unavailable: broken ? L('die Antwort des AL-Sprachdienstes war nicht verwendbar', 'the answer of the AL language service was not usable') : result.length ? L('kein Objekt dieses Namens', 'no object of that name') : L('nicht in den Symbolen gefunden (Symbole geladen?)', 'not found in the symbols (symbols downloaded?)') };
 }
 
 /** Lets the running AL extension index its symbols while the user still selects tickets. */

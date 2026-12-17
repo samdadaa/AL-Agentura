@@ -50,7 +50,7 @@ exports.run = async function () {
       await ui.waitId('improve-run');
       await ui.act('apply');
       const done = await ui.waitId('improve-done');
-      assert.ok(JSON.stringify(done).includes('Ergänzung abgeschlossen'));
+      assert.match(JSON.stringify(done), /Ergänzung abgeschlossen|Completion finished/);
       const result = await pending;
       assert.equal(result.status, 'applied', JSON.stringify({ result, warnings }));
       for (const [path, text] of Object.entries(before)) assert.equal(await read(path), text, `${path} stays byte-identical`);
@@ -79,7 +79,7 @@ exports.run = async function () {
       await ui.act('create');
       await ui.waitId('context-result');
       await ui.act('copy-prompt');
-      assert.match(await vscode.env.clipboard.readText(), /ausschließlich Ticket T-001/);
+      assert.match(await vscode.env.clipboard.readText(), /ausschließlich Ticket T-001|exclusively on ticket T-001/);
       await ui.act('restart');
       await ui.waitId('context-tickets');
       await ui.set('tickets', ['T-001', 'T-002']);
@@ -87,7 +87,7 @@ exports.run = async function () {
       await ui.act('create');
       await ui.waitId('context-result');
       await ui.act('copy-prompt');
-      assert.match(await vscode.env.clipboard.readText(), /diese Tickets aus TODO\.md.*T-001, T-002/);
+      assert.match(await vscode.env.clipboard.readText(), /(diese Tickets aus|these tickets from) TODO\.md.*T-001, T-002/);
       await vscode.commands.executeCommand('alAgentura.checkContextDrift');
       const drift = await ui.waitId('drift');
       assert.ok(JSON.stringify(drift).includes('T-001'), 'the drift view lists the stored package');

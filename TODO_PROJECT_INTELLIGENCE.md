@@ -218,3 +218,29 @@ Referenz: `AL/BusinessProjekt` (nur lesen). Mehrere `TODO.md` sind gewollt; die 
 - [x] UI-002 Nach „Create Ticket“ nach oben springen; Erfolg als grüne Box mit „Öffnen“
 
 Nachweis: Darstellung in Chrome mit echtem Seitenmodell, Skript und CSS geprüft (30 Tickets; Scrollposition 668 → 0); `npm run verify` VS Code 1.147.0 und 1.90.2. Abnahme in VS Code offen.
+
+## Zweisprachigkeit Deutsch/Englisch (Auftrag 5, 2026-12-17) – Zur Prüfung
+
+Entscheidung des Nutzers: Auch erzeugte Inhalte folgen **immer der VS-Code-Sprache** (deutsch bei `de*`, sonst englisch).
+
+- [x] I18N-001 Oberfläche, Meldungen, Ticketformat, Kontextpaket, Agent-Prompts (`core/locale.ts`, `language.ts`)
+- [x] I18N-002 `package.nls.json` / `package.nls.de.json`, Webview-Skript
+- [x] I18N-003 Englische Vorlagen unter `resources/templates/en/`; Harness-Runner zweisprachig
+- [x] I18N-004 Deutsche Projekte bleiben auf Englisch nutzbar (AGENTS-Überschriften, Ticketwerte); englische Stichwörter für Regelauswahl und Standardobjekte
+- [x] I18N-005 `README.md` englisch, `README.de.md` deutsch, gegenseitig verlinkt
+
+**Folge der Entscheidung:** Wird ein Projekt von jemandem mit anderer VS-Code-Sprache geprüft, gelten erzeugte, unveränderte Dokumente als veraltet und werden in seiner Sprache angeboten.
+
+**Grenzen:** Die Marketplace-Seite zeigt immer `README.md` (englisch) mit Link auf Deutsch; eine Umschaltung nach Sprache gibt es dort nicht. Screenshots zeigen die deutsche Oberfläche. Projektdokumentation unter `docs/` bleibt deutsch.
+
+
+**Nachweis:** `npm run verify` auf VS Code 1.147.0 und 1.90.2 (macOS arm64) mit 225/225 Unit-Tests, alle Host-Suiten (laufen auf Englisch); englische Ausgabe ohne deutschen Text (`tests/i18n.test.cjs`). **Offen:** Sichtprüfung in einem VS Code mit deutschem Sprachpaket und auf Englisch (Abnahme).
+
+## Tickets löschen und Status in der Liste (2026-12-17) – Zur Prüfung
+
+- [x] TL-001 Tickets ankreuzen (auch erledigte) und nach modaler Rückfrage löschen; „Send to Agent“ zählt weiterhin nur nicht erledigte.
+- [x] TL-002 Status als Auswahlfeld in der Spalte Status, sofort gespeichert in der Schreibweise der Datei.
+
+**Verhalten:** Gelöscht wird der gesamte Abschnitt des Tickets; andere `##`-Abschnitte bleiben. Abgelehnt bei inzwischen geändertem Ticket, doppelter Nummer, offenem Codeblock oder ungespeicherten Editor-Änderungen. Wird die höchste Nummer gelöscht, kann sie neu vergeben werden (steht in der Rückfrage). Die Auswahlfelder zeigen die englischen Statusnamen, nicht mehr die Schreibweise der Datei.
+
+**Nachweis:** Unit-Tests (`removeTickets`, Auswahlfeld, Protokoll) und Host-Test `tests/host/tickets.cjs` (Status in der Zeile, Abbrechen, Löschen); `npm run verify` auf VS Code 1.147.0 und 1.90.2 (macOS arm64); Layout als Bild der Webview in Chrome geprüft (1100 und 560 px). **Offen:** Sichtprüfung und Abnahme in VS Code; Windows/Linux nicht getestet.

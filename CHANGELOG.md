@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Ticket management: tick tickets and delete them after a confirmation; change the status directly in its column.
+- English interface: user interface, messages, generated project files, context packages, agent prompts and the harness follow the VS Code display language (German for German, English otherwise). Existing ticket files keep their language; German and English projects are recognised in both.
+- README in English, German version in README.de.md.
 - Ticketverwaltung: Kopf, Filter und Knöpfe bleiben stehen, nur die Liste scrollt. Nach dem Anlegen oder Speichern springt das Formular nach oben; die Erfolgsmeldung ist eine grüne Box.
 - Mehrere Apps: Kontextpaket findet gemeinsame Regeln und das Harness im übergeordneten Projekt, ohne fremde Apps oder Projekte einzubeziehen.
 - Auftragstext richtet sich nach dem Ticketstatus; frühere Prüfnachweise erweitern den Umfang nicht; genannte Abhängigkeiten werden berücksichtigt.

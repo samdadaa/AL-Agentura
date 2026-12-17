@@ -3,6 +3,7 @@ import { ProjectContext, ProjectEntry, ProjectIssue } from '../core/projectModel
 import { TemplateValidationError, validatePathSegment } from '../core/templateValidation';
 import { validateRootUri } from '../workspace/resolveWorkspace';
 import { parseAppJson } from './appJson';
+import { L } from '../core/locale';
 
 export interface InspectionOptions {
   readonly objectTypes: readonly string[];
@@ -19,11 +20,11 @@ export async function inspectProject(root: vscode.Uri, options: InspectionOption
   validateRootUri(root);
   const maxEntries = options.maxEntries ?? 10000, maxDepth = options.maxDepth ?? 32;
   const maxBytes = options.maxAppJsonBytes ?? 1024 * 1024;
-  if (![maxEntries, maxDepth, maxBytes].every(value => Number.isSafeInteger(value) && value > 0)) throw new Error('Ungültige Analyselimits.');
+  if (![maxEntries, maxDepth, maxBytes].every(value => Number.isSafeInteger(value) && value > 0)) throw new Error(L('Ungültige Analyselimits.', 'Invalid analysis limits.'));
   options.objectTypes.forEach(validatePathSegment);
   const rootStat = await vscode.workspace.fs.stat(root);
   if ((rootStat.type & vscode.FileType.SymbolicLink) || !(rootStat.type & vscode.FileType.Directory)) {
-    throw new Error('Ziel muss ein Verzeichnis ohne gemeldeten Symlink sein.');
+    throw new Error(L('Ziel muss ein Verzeichnis ohne gemeldeten Symlink sein.', 'The target must be a directory without a reported symlink.'));
   }
   const entries: ProjectEntry[] = [], issues: ProjectIssue[] = [];
   let scanComplete = true;
@@ -36,7 +37,7 @@ export async function inspectProject(root: vscode.Uri, options: InspectionOption
       children = await vscode.workspace.fs.readDirectory(uri);
     } catch {
       scanComplete = false;
-      issues.push({ code: 'scan', relativePath: parent, message: 'Verzeichnis konnte nicht sicher gelesen werden; Bestand unvollständig.' });
+      issues.push({ code: 'scan', relativePath: parent, message: L('Verzeichnis konnte nicht sicher gelesen werden; Bestand unvollständig.', 'A directory could not be read safely; the inventory is incomplete.') });
       return false;
     }
     children.sort(([a], [b]) => compare(a, b));
@@ -44,26 +45,26 @@ export async function inspectProject(root: vscode.Uri, options: InspectionOption
     for (const [name, type] of children) {
       if (entries.length >= maxEntries) {
         scanComplete = false; complete = false;
-        issues.push({ code: 'limit', relativePath: parent, message: 'Analyselimit erreicht; Bestand unvollständig.' });
+        issues.push({ code: 'limit', relativePath: parent, message: L('Analyselimit erreicht; Bestand unvollständig.', 'Analysis limit reached; the inventory is incomplete.') });
         break;
       }
       try { validatePathSegment(name); }
       catch {
         scanComplete = false; complete = false;
-        issues.push({ code: 'scan', relativePath: parent, message: 'Nicht portabler oder unsicherer Eintragsname; Bestand unvollständig.' });
+        issues.push({ code: 'scan', relativePath: parent, message: L('Nicht portabler oder unsicherer Eintragsname; Bestand unvollständig.', 'Non-portable or unsafe entry name; the inventory is incomplete.') });
         continue;
       }
       const relativePath = parent ? `${parent}/${name}` : name;
       if (type & vscode.FileType.SymbolicLink) {
         entries.push({ relativePath, kind: 'symlink' });
-        issues.push({ code: 'symlink', relativePath, message: 'Symlink nur erfasst; nicht verfolgt.' });
+        issues.push({ code: 'symlink', relativePath, message: L('Symlink nur erfasst; nicht verfolgt.', 'Symlink recorded only; not followed.') });
       } else if (type & vscode.FileType.Directory) {
         const index = entries.length;
         entries.push({ relativePath, kind: 'directory', childrenKnown: false });
         if (EXCLUDED.has(name.toLowerCase())) continue;
         if (depth >= maxDepth) {
           scanComplete = false; complete = false;
-          issues.push({ code: 'limit', relativePath, message: 'Maximale Analysetiefe erreicht; Bestand unvollständig.' });
+          issues.push({ code: 'limit', relativePath, message: L('Maximale Analysetiefe erreicht; Bestand unvollständig.', 'Maximum analysis depth reached; the inventory is incomplete.') });
         } else {
           const known = await visit(vscode.Uri.joinPath(uri, name), relativePath, depth + 1);
           entries[index] = { relativePath, kind: 'directory', childrenKnown: known };
@@ -72,7 +73,7 @@ export async function inspectProject(root: vscode.Uri, options: InspectionOption
       else {
         entries.push({ relativePath, kind: 'unknown' });
         scanComplete = false; complete = false;
-        issues.push({ code: 'scan', relativePath, message: 'Dateityp ist unbekannt; Bestand unvollständig.' });
+        issues.push({ code: 'scan', relativePath, message: L('Dateityp ist unbekannt; Bestand unvollständig.', 'Unknown file type; the inventory is incomplete.') });
       }
     }
     return complete;
@@ -94,17 +95,17 @@ export async function inspectProject(root: vscode.Uri, options: InspectionOption
       appJson = parseAppJson(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
       appJsonStatus = 'valid';
       if (!appJson.name && !appJson.id && !appJson.runtime) {
-        issues.push({ code: 'app-json', relativePath: 'app.json', message: 'app.json enthält keine identifizierenden AL-Metadaten; Konfiguration prüfen.' });
+        issues.push({ code: 'app-json', relativePath: 'app.json', message: L('app.json enthält keine identifizierenden AL-Metadaten; Konfiguration prüfen.', 'app.json contains no identifying AL metadata; check the configuration.') });
       }
     } catch (error: unknown) {
       issues.push({ code: 'app-json', relativePath: 'app.json', message: error instanceof TemplateValidationError ?
-        `app.json konnte nicht ausgewertet werden: ${error.message}` :
-        'app.json ist nicht sicher als UTF-8-Datei lesbar; Größe, Dateityp und Zugriffsrechte prüfen.' });
+        L(`app.json konnte nicht ausgewertet werden: ${error.message}`, `app.json could not be evaluated: ${error.message}`) :
+        L('app.json ist nicht sicher als UTF-8-Datei lesbar; Größe, Dateityp und Zugriffsrechte prüfen.', 'app.json cannot be read safely as a UTF-8 file; check size, file type and access rights.') });
     }
   }
   const alFiles = entries.filter(entry => entry.kind === 'file' && entry.relativePath.toLowerCase().endsWith('.al')).map(entry => entry.relativePath);
   if (alFiles.length > 0 && appJsonStatus === 'missing') {
-    issues.push({ code: 'app-json', relativePath: 'app.json', message: 'AL-Dateien erkannt, aber keine app.json im gewählten Root gefunden.' });
+    issues.push({ code: 'app-json', relativePath: 'app.json', message: L('AL-Dateien erkannt, aber keine app.json im gewählten Root gefunden.', 'AL files found, but no app.json in the chosen root.') });
   }
   const byType = new Map(options.objectTypes.map(type => [type.toLowerCase(), type]));
   const objectFolders = entries.filter(entry => entry.kind === 'directory' && byType.has(entry.relativePath.split('/').at(-1)!.toLowerCase()))

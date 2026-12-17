@@ -3,6 +3,7 @@ import { checklist } from './markdown';
 import { Conventions, formatDate, Priority, PRIORITY_LABELS, Status, STATUS_LABELS } from './model';
 import { CHECKLIST_SECTIONS, contentEnd, fenced, META, ParsedTicket, parseTicketFile, SECTION_ORDER, SECTION_TITLES, SectionKey, sectionInput, sectionsOf, splitLines } from './parser';
 import { checkLines } from './view';
+import { L } from '../locale';
 
 export interface TicketChanges {
   readonly title?: string;
@@ -27,12 +28,12 @@ function writeMeta(lines: string[], eol: string, pattern: RegExp, label: string,
 /** Sets one checkbox. Already in that state: nothing changes, so a repeated click is harmless. */
 export function tickTicket(ticket: ParsedTicket, key: string, checked: boolean, today: string, conventions: Conventions): string {
   const found = checkLines(ticket).find(item => item.key === key);
-  if (!found) throw new Error(`Dieser Punkt von ${ticket.id} wurde inzwischen geändert oder entfernt.`);
+  if (!found) throw new Error(L(`Dieser Punkt von ${ticket.id} wurde inzwischen geändert oder entfernt.`, `This item of ${ticket.id} has been changed or removed in the meantime.`));
   if (found.checked === checked) return ticket.raw;
   const lines = splitLines(ticket.raw);
   const eol = /\r\n/.test(ticket.raw) ? '\r\n' : '\n';
   lines[found.line] = lines[found.line].replace(/\[[ xX]\]/, checked ? '[x]' : '[ ]');
-  writeMeta(lines, eol, META.updated, conventions.language === 'de' ? 'Zuletzt geändert' : 'Last updated', formatDate(today, conventions.date));
+  writeMeta(lines, eol, META.updated, conventions.language === 'de' ? L('Zuletzt geändert', 'Last updated') : 'Last updated', formatDate(today, conventions.date));
   return lines.join('');
 }
 
@@ -59,7 +60,7 @@ export function editTicket(ticket: ParsedTicket, changes: TicketChanges, today: 
     changed = true;
   }
   if (changes.status && changes.status !== ticket.status) { setMeta(META.status, 'Status', STATUS_LABELS[conventions.status][changes.status]); changed = true; }
-  if (changes.priority && changes.priority !== ticket.priority) { setMeta(META.priority, de ? 'Priorität' : 'Priority', PRIORITY_LABELS[conventions.priority][changes.priority]); changed = true; }
+  if (changes.priority && changes.priority !== ticket.priority) { setMeta(META.priority, de ? L('Priorität', 'Priority') : 'Priority', PRIORITY_LABELS[conventions.priority][changes.priority]); changed = true; }
 
   for (const key of SECTION_ORDER) {
     const value = changes.sections?.[key];
@@ -85,7 +86,7 @@ export function editTicket(ticket: ParsedTicket, changes: TicketChanges, today: 
     }
   }
   if (!changed) return ticket.raw;
-  setMeta(META.updated, de ? 'Zuletzt geändert' : 'Last updated', formatDate(today, conventions.date));
+  setMeta(META.updated, de ? L('Zuletzt geändert', 'Last updated') : 'Last updated', formatDate(today, conventions.date));
   return lines.join('');
 }
 
@@ -100,10 +101,26 @@ export function replaceTicket(file: string, original: ParsedTicket, next: (curre
   return lines.join('');
 }
 
+/**
+ * Removes exactly these tickets. Each one must still read as it did when its removal was confirmed.
+ * A closing rule or blank lines belong to the ticket above and go with it; other level-2 sections stay.
+ */
+export function removeTickets(file: string, originals: readonly ParsedTicket[]): string {
+  const found = originals.map(original => {
+    const current = locateTicket(file, original);
+    if (parseTicketFile(file).filter(ticket => ticket.id === original.id).length > 1) throw new Error(L(`${original.id} ist mehrfach vergeben. Bitte die Datei von Hand bereinigen.`, `${original.id} is assigned more than once. Please clean up the file by hand.`));
+    if (current.raw !== original.raw) throw new Error(L(`${original.id} wurde inzwischen geändert. Es wurde nichts gelöscht.`, `${original.id} has been changed in the meantime. Nothing was deleted.`));
+    return current;
+  });
+  const lines = splitLines(file);
+  for (const ticket of [...found].sort((a, b) => b.line - a.line)) lines.splice(ticket.line, splitLines(ticket.raw).length);
+  return lines.join('');
+}
+
 export function locateTicket(file: string, original: ParsedTicket): ParsedTicket {
-  if (fenced(splitLines(file)).open) throw new Error('Die Ticketdatei enthält einen nicht geschlossenen Codeblock. Bitte zuerst den Block schließen.');
+  if (fenced(splitLines(file)).open) throw new Error(L('Die Ticketdatei enthält einen nicht geschlossenen Codeblock. Bitte zuerst den Block schließen.', 'The ticket file contains an unclosed code block. Please close the block first.'));
   const matches = parseTicketFile(file).filter(ticket => ticket.id === original.id);
   const current = matches.find(ticket => ticket.raw === original.raw) ?? (matches.length === 1 ? matches[0] : undefined);
-  if (!current) throw new Error(matches.length ? `${original.id} ist mehrfach vergeben. Bitte die Datei von Hand bereinigen.` : `${original.id} ist nicht mehr in der Datei.`);
+  if (!current) throw new Error(matches.length ? L(`${original.id} ist mehrfach vergeben. Bitte die Datei von Hand bereinigen.`, `${original.id} is assigned more than once. Please clean up the file by hand.`) : L(`${original.id} ist nicht mehr in der Datei.`, `${original.id} is no longer in the file.`));
   return current;
 }

@@ -1,5 +1,6 @@
 /** Which objects a ticket is about. Text matching only; deterministic and pure. */
 import { IndexedObject } from '../intelligence/index';
+import { L } from '../locale';
 
 export const MAX_RELEVANT = 15;
 /** A file that uses entry objects, and which ones. */
@@ -49,5 +50,5 @@ export function folderMap(files: readonly string[], limit = 15): readonly string
   }
   const sorted = [...count].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
   const rest = sorted.length - limit;
-  return [...sorted.slice(0, limit).map(([folder, size]) => `${folder}/ (${size})`), ...(rest > 0 ? [`${rest} weitere Ordner`] : [])];
+  return [...sorted.slice(0, limit).map(([folder, size]) => `${folder}/ (${size})`), ...(rest > 0 ? [L(`${rest} weitere Ordner`, `${rest} more folders`)] : [])];
 }

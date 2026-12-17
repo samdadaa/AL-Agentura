@@ -22,7 +22,7 @@ exports.run = async function() {
     vscode.window.showWarningMessage = async message => { warnings.push(message); };
     try {
       assert.equal(await vscode.commands.executeCommand('alAgentura.runQualityGates'), undefined);
-      assert.match(warnings.at(-1), /eingeschränkten Modus/);
+      assert.match(warnings.at(-1), /eingeschränkten Modus|restricted mode/i);
     } finally { vscode.window.showWarningMessage = warn; }
     fs.writeFileSync(process.env.AL_EXTENSION_HOST_REPORT, JSON.stringify({passed:true, version:vscode.version, trusted:vscode.workspace.isTrusted}));
   } catch (error) {

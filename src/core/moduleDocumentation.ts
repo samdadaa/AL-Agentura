@@ -2,6 +2,7 @@ import { ExistingDocumentationTemplates, renderExistingDocument } from './existi
 import { normalizeModules } from './alStructure';
 import { ProjectContext } from './projectModels';
 import { pathKey, validateRelativePath } from './templateValidation';
+import { L } from './locale';
 
 export interface ModuleCandidate {
   readonly name: string;
@@ -64,35 +65,35 @@ export function renderModuleDocumentation(context: ProjectContext, selectedPaths
   const candidates = detectModuleCandidates(context);
   const selected = new Set(selectedPaths);
   if (selected.size !== selectedPaths.length || selectedPaths.some(path => !candidates.some(module => module.relativePath === path)))
-    throw new Error('Modulauswahl enthält unbekannte oder doppelte Kandidaten.');
+    throw new Error(L('Modulauswahl enthält unbekannte oder doppelte Kandidaten.', 'The module selection contains unknown or duplicate candidates.'));
   const rows = candidates.map(module => `| ${md(module.name)} | ${md(module.relativePath)} | ${module.sources.join(', ')} | ${module.alFiles.length} | ` +
-    (selected.has(module.relativePath) ? `[Gerüst](${moduleDocumentPath(module).slice('docs/modules/'.length).split('/').map(encodeURIComponent).join('/')}) — fachlich zu prüfen` : 'Kandidat; kein Modulgerüst ausgewählt') + ' |').join('\n');
-  const index = renderExistingDocument(templates, 'index', { MODULE_ROWS: rows || 'Keine Modulkandidaten erkannt. Keine künstlichen Module angelegt.', TOTAL_AL_FILES: String(context.alFiles.length) });
+    (selected.has(module.relativePath) ? L(`[Gerüst](${moduleDocumentPath(module).slice('docs/modules/'.length).split('/').map(encodeURIComponent).join('/')}) — fachlich zu prüfen`, `[Outline](${moduleDocumentPath(module).slice('docs/modules/'.length).split('/').map(encodeURIComponent).join('/')}) — business content to be checked`) : L('Kandidat; kein Modulgerüst ausgewählt', 'Candidate; no module outline selected')) + ' |').join('\n');
+  const index = renderExistingDocument(templates, 'index', { MODULE_ROWS: rows || L('Keine Modulkandidaten erkannt. Keine künstlichen Module angelegt.', 'No module candidates recognised. No artificial modules created.'), TOTAL_AL_FILES: String(context.alFiles.length) });
   const gaps = renderExistingDocument(templates, 'gaps', { APP_JSON_STATUS: context.appJsonStatus,
     ISSUES: context.issues.map(issue => `- ${md(issue.relativePath || '.')}: ${md(issue.message)}`).join('\n') });
   const discovery = renderExistingDocument(templates, 'discovery', { DISCOVERY_ENTRIES: candidates.flatMap(module => [
-    `## ${md(module.relativePath)}`, `Quelle: ${module.sources.join(', ')}`, '',
-    ...(module.alFiles.length ? module.alFiles.map(file => `- ${md(file)}`) : ['Keine direkt zugeordneten AL-Dateien; untergeordnete Kandidaten separat prüfen.']), ''
-  ]).join('\n') || 'Keine Modulkandidaten erkannt.' });
+    `## ${md(module.relativePath)}`, L(`Quelle: ${module.sources.join(', ')}`, `Source: ${module.sources.join(', ')}`), '',
+    ...(module.alFiles.length ? module.alFiles.map(file => `- ${md(file)}`) : [L('Keine direkt zugeordneten AL-Dateien; untergeordnete Kandidaten separat prüfen.', 'No directly assigned AL files; check subordinate candidates separately.')]), ''
+  ]).join('\n') || L('Keine Modulkandidaten erkannt.', 'No module candidates recognised.') });
   return [{ path: 'docs/modules/INDEX.md', content: index }, { path: 'docs/modules/DISCOVERY.md', content: discovery }, { path: 'docs/GAPS.md', content: gaps },
     { path: 'AGENT_INITIALIZATION.md', content: renderExistingDocument(templates, 'initialization') },
     ...candidates.filter(module => selected.has(module.relativePath)).map(module => ({ path: moduleDocumentPath(module),
       content: renderExistingDocument(templates, 'module', { MODULE_NAME: md(module.name), MODULE_PATH: md(module.relativePath),
         MODULE_SOURCES: module.sources.join(', '), MODULE_FILES: module.alFiles.length ? module.alFiles.map(file =>
-          `- ${md(file)} — Objekttyp, ID und Verantwortung im Code prüfen.`).join('\n') : module.sources.includes('al-file-paths') ? 'Keine direkt zugeordneten AL-Dateien; untergeordnete Kandidaten separat prüfen.' : 'Keine AL-Dateien erkannt; nur Ordnerstruktur belegt.' })
+          L(`- ${md(file)} — Objekttyp, ID und Verantwortung im Code prüfen.`, `- ${md(file)} — check object type, ID and responsibility in the code.`)).join('\n') : module.sources.includes('al-file-paths') ? L('Keine direkt zugeordneten AL-Dateien; untergeordnete Kandidaten separat prüfen.', 'No directly assigned AL files; check subordinate candidates separately.') : L('Keine AL-Dateien erkannt; nur Ordnerstruktur belegt.', 'No AL files recognised; only the folder structure is proven.') })
     }))];
 }
 
 /** Explicitly requested new module scaffolds; never claim already implemented AL code. */
 export function renderNewModuleDocumentation(modules: readonly string[], templates: ExistingDocumentationTemplates): readonly { path: string; content: string }[] {
   const names = normalizeModules(modules);
-  const rows = names.map(name => `| ${md(name)} | src/${md(name)} | Gewähltes Modulgerüst | Zu prüfen | [Gerüst](details/src/${encodeURIComponent(name)}.md) — fachlich zu prüfen |`).join('\n');
+  const rows = names.map(name => L(`| ${md(name)} | src/${md(name)} | Gewähltes Modulgerüst | Zu prüfen | [Gerüst](details/src/${encodeURIComponent(name)}.md) — fachlich zu prüfen |`, `| ${md(name)} | src/${md(name)} | Chosen module outline | To be checked | [Outline](details/src/${encodeURIComponent(name)}.md) — business content to be checked |`)).join('\n');
   return [{ path: 'docs/modules/INDEX.md', content: renderExistingDocument(templates, 'index', {
-    MODULE_ROWS: rows || 'Keine Module ausgewählt.', TOTAL_AL_FILES: 'Zu prüfen (Modulgerüst, keine Dateianalyse)'
+    MODULE_ROWS: rows || L('Keine Module ausgewählt.', 'No modules selected.'), TOTAL_AL_FILES: L('Zu prüfen (Modulgerüst, keine Dateianalyse)', 'To be checked (module outline, no file analysis)')
   }) }, ...names.map(name => ({
     path: moduleDocumentPath({ name, relativePath: `src/${name}`, sources: [], alFiles: [] }),
     content: renderExistingDocument(templates, 'module', { MODULE_NAME: md(name), MODULE_PATH: md(`src/${name}`),
-      MODULE_SOURCES: 'Ausdrücklich gewähltes Modulgerüst bei Projekterstellung; keine fachliche Analyse.',
-      MODULE_FILES: 'Zu prüfen; dieses Gerüst enthält keine Aussage über vorhandene AL-Dateien.' })
+      MODULE_SOURCES: L('Ausdrücklich gewähltes Modulgerüst bei Projekterstellung; keine fachliche Analyse.', 'Module outline explicitly chosen at project creation; no business analysis.'),
+      MODULE_FILES: L('Zu prüfen; dieses Gerüst enthält keine Aussage über vorhandene AL-Dateien.', 'To be checked; this outline says nothing about existing AL files.') })
   }))];
 }

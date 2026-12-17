@@ -83,7 +83,7 @@
         {
           "type": "webview",
           "id": "alAgentura.home",
-          "name": "Übersicht",
+          "name": "%view.overview%",
           "contextualTitle": "AL Agentura"
         }
       ]
@@ -96,33 +96,33 @@
           "default": 60000,
           "minimum": 1000,
           "scope": "resource",
-          "description": "Zeichenbudget für Kontextpakete. Pflichtregeln werden nie gekürzt; bei Überschreitung wird gewarnt."
+          "description": "%config.budgetCharacters%"
         },
         "alAgentura.tickets.file": {
           "type": "string",
           "default": "TODO.md",
           "scope": "resource",
-          "description": "Aktive Ticketdatei relativ zum Projektordner (Markdown), z. B. TODO2.md. Eine Auswahl im Panel hat Vorrang."
+          "description": "%config.ticketFile%"
         },
         "alAgentura.tickets.prefix": {
           "type": "string",
           "default": "",
           "pattern": "^([A-Za-z][A-Za-z0-9]{0,19})?$",
           "scope": "resource",
-          "description": "Präfix neuer Ticketnummern. Leer: Objekt-Prefix aus al-agentura.json, sonst das Präfix vorhandener Tickets, sonst AL."
+          "description": "%config.ticketPrefix%"
         },
         "alAgentura.tickets.numbering": {
           "type": "string",
           "enum": ["local", "external"],
           "default": "local",
           "scope": "resource",
-          "description": "Standard der Ticketnummerierung: fortlaufend (local) oder Nummer aus einem externen System (external). Eine Auswahl im Panel hat Vorrang."
+          "description": "%config.ticketNumbering%"
         },
         "alAgentura.context.watchDrift": {
           "type": "boolean",
           "default": true,
           "scope": "resource",
-          "description": "Veraltete erzeugte Agent-Dokumentation im Hintergrund erkennen und in der Statusleiste anzeigen. Es wird nichts geändert."
+          "description": "%config.watchDrift%"
         }
       }
     },

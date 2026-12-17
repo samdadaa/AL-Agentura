@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { NewProjectError } from '../core/newProject';
 import { assertDirectoryChain, assertMissingChild, NewProjectPlan, preflightNewProject } from '../workspace/newProject';
+import { L } from '../core/locale';
 
 export interface NewProjectResult {
   readonly status: 'created' | 'cancelled' | 'blocked' | 'partial';
@@ -35,7 +36,7 @@ export async function createNewProject(plan: NewProjectPlan, confirmed: boolean,
     await files.createDirectory(root);
     createdPaths.push('.');
     await assertDirectoryChain(root);
-    if ((await files.readDirectory(root)).length !== 0) throw new NewProjectError('Ziel wurde zwischenzeitlich befüllt; Anlage gestoppt.');
+    if ((await files.readDirectory(root)).length !== 0) throw new NewProjectError(L('Ziel wurde zwischenzeitlich befüllt; Anlage gestoppt.', 'The target was filled in the meantime; creation stopped.'));
     // Node fs is used ONLY for an exclusive private OS scratch directory (0700).
     // Every target-project operation stays on workspace.fs. Native file -> file
     // copy avoids VS Code's unsafe cross-provider copy fallback.
@@ -51,7 +52,7 @@ export async function createNewProject(plan: NewProjectPlan, confirmed: boolean,
       if (operation.kind === 'directory') {
         await files.createDirectory(target);
         await assertDirectoryChain(target);
-        if ((await files.readDirectory(target)).length !== 0) throw new NewProjectError('Ein neues Verzeichnis wurde zwischenzeitlich befüllt.');
+        if ((await files.readDirectory(target)).length !== 0) throw new NewProjectError(L('Ein neues Verzeichnis wurde zwischenzeitlich befüllt.', 'A new directory was filled in the meantime.'));
       } else {
         const source = vscode.Uri.joinPath(staging, `file-${fileIndex++}`);
         const bytes = new TextEncoder().encode(operation.content!);
@@ -59,16 +60,16 @@ export async function createNewProject(plan: NewProjectPlan, confirmed: boolean,
         // API has no exclusive writeFile; copy explicitly refuses an existing destination.
         await files.copy(source, target, { overwrite: false });
         const stat = await files.stat(target);
-        if (!(stat.type & vscode.FileType.File) || (stat.type & vscode.FileType.SymbolicLink)) throw new NewProjectError('Neue Zieldatei ist kein sicher lesbarer regulärer Dateieintrag.');
+        if (!(stat.type & vscode.FileType.File) || (stat.type & vscode.FileType.SymbolicLink)) throw new NewProjectError(L('Neue Zieldatei ist kein sicher lesbarer regulärer Dateieintrag.', 'A new target file is not a safely readable regular file entry.'));
         const actual = await files.readFile(target);
-        if (actual.length !== bytes.length || actual.some((byte, index) => byte !== bytes[index])) throw new NewProjectError('Neue Datei wurde nicht vollständig oder zwischenzeitlich verändert.');
+        if (actual.length !== bytes.length || actual.some((byte, index) => byte !== bytes[index])) throw new NewProjectError(L('Neue Datei wurde nicht vollständig oder zwischenzeitlich verändert.', 'A new file was not completely written or was changed in the meantime.'));
       }
       createdPaths.push(operation.relativePath);
     }
     result = { ...base, status: 'created' };
   } catch (error: unknown) {
     result = { ...base, status: createdPaths.length ? 'partial' : 'blocked', failedPath,
-      message: error instanceof NewProjectError ? error.message : 'Dateianlage fehlgeschlagen; Provider, Berechtigungen und zwischenzeitliche Zieländerungen prüfen.' };
+      message: error instanceof NewProjectError ? error.message : L('Dateianlage fehlgeschlagen; Provider, Berechtigungen und zwischenzeitliche Zieländerungen prüfen.', 'Creating files failed; check provider, permissions and changes to the target in the meantime.') };
   } finally {
     if (staging) {
       try { await files.delete(staging, { recursive: true, useTrash: false }); }

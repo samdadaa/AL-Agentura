@@ -1,4 +1,5 @@
 import { NUMBERING_MODES, PRIORITIES, STATUSES, TICKET_SCHEMA_VERSION, TicketData } from './model';
+import { L } from '../locale';
 
 /** The subset of JSON Schema the ticket needs. The object below is the schema and drives the validation. */
 export interface Schema {
@@ -30,23 +31,23 @@ export const TICKET_SCHEMA: Schema = {
 function check(value: unknown, schema: Schema, path: string, errors: string[]): void {
   const types = typeof schema.type === 'string' ? [schema.type] : schema.type;
   const actual = value === null ? 'null' : Array.isArray(value) ? 'array' : Number.isInteger(value) ? 'integer' : typeof value;
-  if (!(types as readonly string[]).includes(actual)) { errors.push(`${path}: Typ ${actual}`); return; }
-  if (schema.const !== undefined && value !== schema.const) errors.push(`${path}: Wert`);
+  if (!(types as readonly string[]).includes(actual)) { errors.push(L(`${path}: Typ ${actual}`, `${path}: type ${actual}`)); return; }
+  if (schema.const !== undefined && value !== schema.const) errors.push(L(`${path}: Wert`, `${path}: value`));
   if (typeof value === 'string') {
-    if (schema.enum && !schema.enum.includes(value)) errors.push(`${path}: unzulässiger Wert`);
-    if (value.length < (schema.minLength ?? 0)) errors.push(`${path}: leer`);
-    if (value.length > (schema.maxLength ?? Infinity)) errors.push(`${path}: zu lang`);
+    if (schema.enum && !schema.enum.includes(value)) errors.push(L(`${path}: unzulässiger Wert`, `${path}: invalid value`));
+    if (value.length < (schema.minLength ?? 0)) errors.push(L(`${path}: leer`, `${path}: empty`));
+    if (value.length > (schema.maxLength ?? Infinity)) errors.push(L(`${path}: zu lang`, `${path}: too long`));
     if (schema.pattern && !new RegExp(schema.pattern).test(value)) errors.push(`${path}: Format`);
   } else if (Array.isArray(value)) {
-    if (value.length < (schema.minItems ?? 0)) errors.push(`${path}: leer`);
-    if (value.length > (schema.maxItems ?? Infinity)) errors.push(`${path}: zu viele Einträge`);
+    if (value.length < (schema.minItems ?? 0)) errors.push(L(`${path}: leer`, `${path}: empty`));
+    if (value.length > (schema.maxItems ?? Infinity)) errors.push(L(`${path}: zu viele Einträge`, `${path}: too many entries`));
     value.forEach((item, index) => check(item, schema.items!, `${path}[${index}]`, errors));
   } else if (actual === 'object') {
     const record = value as Record<string, unknown>;
-    for (const key of schema.required ?? []) if (!(key in record)) errors.push(`${path}.${key}: fehlt`);
+    for (const key of schema.required ?? []) if (!(key in record)) errors.push(L(`${path}.${key}: fehlt`, `${path}.${key}: missing`));
     for (const key of Object.keys(record)) {
       if (schema.properties?.[key]) check(record[key], schema.properties[key], `${path}.${key}`, errors);
-      else if (schema.additionalProperties === false) errors.push(`${path}.${key}: unbekannt`);
+      else if (schema.additionalProperties === false) errors.push(L(`${path}.${key}: unbekannt`, `${path}.${key}: unknown`));
     }
   }
 }
@@ -58,6 +59,6 @@ export function validateTicket(value: unknown): readonly string[] {
 }
 export function assertTicket(value: TicketData): TicketData {
   const errors = validateTicket(value);
-  if (errors.length) throw new Error(`Ungültiges Ticket: ${errors.join(', ')}`);
+  if (errors.length) throw new Error(L(`Ungültiges Ticket: ${errors.join(', ')}`, `Invalid ticket: ${errors.join(', ')}`));
   return value;
 }

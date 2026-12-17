@@ -74,13 +74,13 @@ exports.run = async function(extension) {
     const index = Buffer.from(await io.readFile(vscode.Uri.joinPath(indexed, 'docs/modules/INDEX.md'))).toString();
     assert.match(index, /src\/Sales/); assert.match(index, /src\/Purchasing/); assert.match(index, /al-file-paths/);
     const module = Buffer.from(await io.readFile(vscode.Uri.joinPath(indexed, 'docs/modules/details/src/Sales.md'))).toString();
-    assert.match(module, /Datenfluss/); assert.match(module, /Zu prüfen/);
+    assert.match(module, /Datenfluss|Data flow/); assert.match(module, /Zu prüfen|To be checked/);
 
     const empty = vscode.Uri.joinPath(base, 'NoModules'); await io.createDirectory(empty);
     const emptyRefresh = refreshFor(empty);
     assert.equal((await applyExistingProject(await emptyRefresh(), true, emptyRefresh)).status, 'applied');
     const emptyIndex = Buffer.from(await io.readFile(vscode.Uri.joinPath(empty, 'docs/modules/INDEX.md'))).toString();
-    assert.match(emptyIndex, /Keine Modulkandidaten/);
+    assert.match(emptyIndex, /Keine Modulkandidaten|No module candidates/);
     assert.ok(!(await io.readDirectory(vscode.Uri.joinPath(empty, 'docs/modules'))).some(([name]) => name === 'details'));
 
     const staleRoot = await fixture('Stale');
@@ -128,7 +128,7 @@ exports.run = async function(extension) {
         async delete(uri) { scratch = uri; throw vscode.FileSystemError.NoPermissions(); }
       });
       assert.equal(cleanup.status, 'partial'); assert.equal(cleanup.stagingCleanupFailed, true);
-      assert.match(cleanup.message, /bereinigt/);
+      assert.match(cleanup.message, /bereinigt|cleaned up/);
     } finally { if (scratch) await io.delete(scratch, {recursive:true, useTrash:false}); }
 
     const unsafeRoot = await fixture('Unsafe'), unsafePlan = await refreshFor(unsafeRoot)();

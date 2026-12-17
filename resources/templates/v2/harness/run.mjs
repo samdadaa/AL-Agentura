@@ -10,6 +10,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const CONTRACT_VERSION = 1;
+// Messages: the language the project was set up in; the extension passes its own via AL_AGENTURA_LANG.
+const DEFAULT_LANGUAGE = 'de';
+const L = (de, en) => ((process.env.AL_AGENTURA_LANG || DEFAULT_LANGUAGE) === 'en' ? en : de);
 const SKIP = new Set(['.git', 'node_modules', '.alpackages', '.alcache', '.snapshots', '.output']);
 const LOG_LIMIT = 4000, TEXT_LIMIT = 1024 * 1024;
 
@@ -32,9 +35,9 @@ export function fingerprint(root) {
 }
 export function redact(text, root) {
   let value = String(text).split(root).join('.').split(os.homedir()).join('~');
-  value = value.replace(/(bearer\s+)[A-Za-z0-9._~+/=-]+/gi, '$1[entfernt]')
-    .replace(/((?:password|passwd|pwd|secret|token|api[-_]?key|client[-_]?secret)["']?\s*[:=]\s*["']?)[^\s"',;]+/gi, '$1[entfernt]')
-    .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)/g, '[Schlüssel entfernt]');
+  value = value.replace(/(bearer\s+)[A-Za-z0-9._~+/=-]+/gi, L('$1[entfernt]', '$1[removed]'))
+    .replace(/((?:password|passwd|pwd|secret|token|api[-_]?key|client[-_]?secret)["']?\s*[:=]\s*["']?)[^\s"',;]+/gi, L('$1[entfernt]', '$1[removed]'))
+    .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)/g, L('[Schlüssel entfernt]', '[key removed]'));
   return value.length > LOG_LIMIT ? '…' + value.slice(-LOG_LIMIT) : value;
 }
 /** Remove AL comments; keep or blank string literals. */
@@ -48,7 +51,7 @@ function apps(root) {
     const spec = JSON.parse(read(root, 'al-agentura.json'));
     if (Array.isArray(spec.apps) && spec.apps.length) return spec.apps.map(app => {
       const folder = String(app.path || '');
-      if (path.isAbsolute(folder) || folder.split(/[\\/]/).includes('..')) throw new Error('App-Pfad verlässt das Projekt.');
+      if (path.isAbsolute(folder) || folder.split(/[\\/]/).includes('..')) throw new Error(L('App-Pfad verlässt das Projekt.', 'App path leaves the project.'));
       return folder;
     });
   }
@@ -103,30 +106,30 @@ function addIns(root) {
 
 export const CHECKS = {
   spec(root) {
-    if (!fs.existsSync(path.join(root, 'al-agentura.json'))) return blocked('al-agentura.json fehlt.', 'Spezifikation mit AL Agentura erzeugen.');
+    if (!fs.existsSync(path.join(root, 'al-agentura.json'))) return blocked(L('al-agentura.json fehlt.', 'al-agentura.json is missing.'), L('Spezifikation mit AL Agentura erzeugen.', 'Generate the specification with AL Agentura.'));
     const spec = JSON.parse(read(root, 'al-agentura.json'));
-    if (spec.schemaVersion !== 1) return failed('Unbekannte Spec-Version.', 'al-agentura.json', 'Passende AL-Agentura-Version verwenden.');
+    if (spec.schemaVersion !== 1) return failed(L('Unbekannte Spec-Version.', 'Unknown spec version.'), 'al-agentura.json', L('Passende AL-Agentura-Version verwenden.', 'Use a matching AL Agentura version.'));
     for (const module of spec.modules || []) {
       const app = (spec.apps || []).find(a => a.id === module.app);
       const folder = [app && app.path, 'src', module.name].filter(Boolean).join('/');
-      if (!fs.existsSync(path.join(root, folder))) return failed(`Modulordner fehlt: ${folder}`, 'al-agentura.json', 'Ordner anlegen oder Spec anpassen.');
+      if (!fs.existsSync(path.join(root, folder))) return failed(L(`Modulordner fehlt: ${folder}`, `Module folder missing: ${folder}`), 'al-agentura.json', L('Ordner anlegen oder Spec anpassen.', 'Create the folder or adapt the spec.'));
     }
-    return passed('Spezifikation und Modulordner stimmen überein.');
+    return passed(L('Spezifikation und Modulordner stimmen überein.', 'Specification and module folders match.'));
   },
   'app-json'(root) {
     const ids = new Set();
     for (const app of apps(root)) {
       const file = app ? `${app}/app.json` : 'app.json';
-      if (!fs.existsSync(path.join(root, file))) return blocked(`${file} fehlt.`, 'AL-Konfiguration erstellen (z. B. AL: Go!).');
+      if (!fs.existsSync(path.join(root, file))) return blocked(L(`${file} fehlt.`, `${file} is missing.`), L('AL-Konfiguration erstellen (z. B. AL: Go!).', 'Create the AL configuration (e.g. AL: Go!).'));
       let data;
-      try { data = JSON.parse(read(root, file)); } catch { return failed('Ungültiges JSON.', file, 'JSON korrigieren.'); }
-      for (const key of ['id', 'name', 'publisher', 'version']) if (typeof data[key] !== 'string' || !data[key]) return failed(`Feld ${key} fehlt.`, file, 'Feld ergänzen.');
-      if (!/^\d+\.\d+\.\d+\.\d+$/.test(data.version)) return failed('Version muss vier Zahlen haben (1.0.0.0).', file, 'version korrigieren.');
-      if (data.runtime !== undefined && !/^\d+\.\d+$/.test(String(data.runtime))) return failed('Ungültige runtime.', file, 'runtime wie 15.0 angeben.');
-      if (ids.has(data.id.toLowerCase())) return failed('App-ID doppelt vergeben.', file, 'Eigene GUID verwenden.');
+      try { data = JSON.parse(read(root, file)); } catch { return failed(L('Ungültiges JSON.', 'Invalid JSON.'), file, L('JSON korrigieren.', 'Fix the JSON.')); }
+      for (const key of ['id', 'name', 'publisher', 'version']) if (typeof data[key] !== 'string' || !data[key]) return failed(L(`Feld ${key} fehlt.`, `Field ${key} is missing.`), file, L('Feld ergänzen.', 'Add the field.'));
+      if (!/^\d+\.\d+\.\d+\.\d+$/.test(data.version)) return failed(L('Version muss vier Zahlen haben (1.0.0.0).', 'The version needs four numbers (1.0.0.0).'), file, L('version korrigieren.', 'Fix version.'));
+      if (data.runtime !== undefined && !/^\d+\.\d+$/.test(String(data.runtime))) return failed(L('Ungültige runtime.', 'Invalid runtime.'), file, L('runtime wie 15.0 angeben.', 'Give runtime like 15.0.'));
+      if (ids.has(data.id.toLowerCase())) return failed(L('App-ID doppelt vergeben.', 'App ID assigned twice.'), file, L('Eigene GUID verwenden.', 'Use a GUID of its own.'));
       ids.add(data.id.toLowerCase());
     }
-    return passed('app.json vollständig.');
+    return passed(L('app.json vollständig.', 'app.json complete.'));
   },
   'al-ids'(root) {
     const all = apps(root), files = walk(root).filter(f => /\.al$/i.test(f));
@@ -138,28 +141,28 @@ export const CHECKS = {
       for (const file of files.filter(f => inApp(f, app, all))) {
         for (const match of stripAl(read(root, file)).matchAll(/^\s*(table|tableextension|page|pageextension|codeunit|report|reportextension|query|xmlport|enum|enumextension|permissionset|permissionsetextension)\s+(\d+)/gim)) {
           const key = `${match[1].toLowerCase()} ${match[2]}`;
-          if (seen.has(key)) return failed(`Doppelte Objekt-ID ${key} (auch ${seen.get(key)}).`, file, 'Freie ID vergeben.');
+          if (seen.has(key)) return failed(L(`Doppelte Objekt-ID ${key} (auch ${seen.get(key)}).`, `Duplicate object ID ${key} (also ${seen.get(key)}).`), file, L('Freie ID vergeben.', 'Assign a free ID.'));
           seen.set(key, file);
           const id = Number(match[2]);
-          if (ranges.length && !ranges.some(r => id >= r.from && id <= r.to)) return failed(`ID ${key} außerhalb von idRanges.`, file, 'ID oder Bereich anpassen.');
+          if (ranges.length && !ranges.some(r => id >= r.from && id <= r.to)) return failed(L(`ID ${key} außerhalb von idRanges.`, `ID ${key} outside idRanges.`), file, L('ID oder Bereich anpassen.', 'Adapt the ID or the range.'));
         }
       }
     }
-    return passed('Keine doppelten oder bereichsfremden Objekt-IDs gefunden (Textprüfung).');
+    return passed(L('Keine doppelten oder bereichsfremden Objekt-IDs gefunden (Textprüfung).', 'No duplicate or out-of-range object IDs found (text check).'));
   },
   dependencies(root) {
     const all = apps(root).map(folder => ({ folder, data: appJson(root, folder) })).filter(app => app.data);
-    if (!all.length) return blocked('Keine app.json vorhanden.', 'AL-Konfiguration erstellen.');
+    if (!all.length) return blocked(L('Keine app.json vorhanden.', 'No app.json present.'), L('AL-Konfiguration erstellen.', 'Create the AL configuration.'));
     for (const app of all) {
       const file = app.folder ? `${app.folder}/app.json` : 'app.json';
       for (const dependency of app.data.dependencies || []) {
         const id = String(dependency.id || dependency.appId || '').toLowerCase();
-        if (!id || !dependency.name || !dependency.publisher || !dependency.version) return failed('Abhängigkeit unvollständig (id, name, publisher, version).', file, 'Abhängigkeit ergänzen.');
+        if (!id || !dependency.name || !dependency.publisher || !dependency.version) return failed(L('Abhängigkeit unvollständig (id, name, publisher, version).', 'Dependency incomplete (id, name, publisher, version).'), file, L('Abhängigkeit ergänzen.', 'Complete the dependency.'));
         const own = all.find(other => String(other.data.id || '').toLowerCase() === id);
-        if (own && (own.data.name !== dependency.name || own.data.version !== dependency.version)) return failed(`Abhängigkeit zu ${own.data.name} passt nicht zu deren app.json.`, file, 'Name und Version angleichen.');
+        if (own && (own.data.name !== dependency.name || own.data.version !== dependency.version)) return failed(L(`Abhängigkeit zu ${own.data.name} passt nicht zu deren app.json.`, `The dependency on ${own.data.name} does not match its app.json.`), file, L('Name und Version angleichen.', 'Align name and version.'));
       }
     }
-    return passed('Abhängigkeiten vollständig und zwischen Projekt-Apps stimmig.');
+    return passed(L('Abhängigkeiten vollständig und zwischen Projekt-Apps stimmig.', 'Dependencies complete and consistent between project apps.'));
   },
   separation(root) {
     const spec = fs.existsSync(path.join(root, 'al-agentura.json')) ? JSON.parse(read(root, 'al-agentura.json')) : {};
@@ -168,20 +171,20 @@ export const CHECKS = {
     for (const app of all.filter(folder => !tests.includes(folder))) {
       const file = app ? `${app}/app.json` : 'app.json';
       for (const dependency of appJson(root, app)?.dependencies || []) {
-        if (testIds.has(String(dependency.id || dependency.appId || '').toLowerCase()) || TEST_LIBRARIES.has(String(dependency.name || '').toLowerCase())) return failed(`Produktiv-App hängt von Testpaket ${dependency.name} ab.`, file, 'Abhängigkeit in die Test-App verschieben.');
+        if (testIds.has(String(dependency.id || dependency.appId || '').toLowerCase()) || TEST_LIBRARIES.has(String(dependency.name || '').toLowerCase())) return failed(L(`Produktiv-App hängt von Testpaket ${dependency.name} ab.`, `The production app depends on the test package ${dependency.name}.`), file, L('Abhängigkeit in die Test-App verschieben.', 'Move the dependency into the test app.'));
       }
       for (const source of walk(root).filter(f => /\.al$/i.test(f) && inApp(f, app, all))) {
-        if (/\bSubtype\s*=\s*(Test|TestRunner)\b/i.test(stripAl(read(root, source)))) return failed('Testcode in der Produktiv-App.', source, 'In die Test-App verschieben.');
+        if (/\bSubtype\s*=\s*(Test|TestRunner)\b/i.test(stripAl(read(root, source)))) return failed(L('Testcode in der Produktiv-App.', 'Test code in the production app.'), source, L('In die Test-App verschieben.', 'Move it into the test app.'));
       }
     }
-    return passed('Kein Testcode und keine Testpakete in der Produktiv-App.');
+    return passed(L('Kein Testcode und keine Testpakete in der Produktiv-App.', 'No test code and no test packages in the production app.'));
   },
   'nested-app'(root) {
     const own = new Set(apps(root).map(folder => folder.replace(/\\/g, '/')));
     const nested = walk(root).filter(f => /(^|\/)app\.json$/i.test(f)).map(f => f.replace(/\/?app\.json$/i, ''))
       .filter(folder => folder && !own.has(folder) && [...own].some(app => !app || folder.startsWith(`${app}/`)));
-    if (nested.length) return failed(`App „${nested[0]}“ liegt innerhalb einer anderen App; der Compiler übernimmt deren Quelltext in die Haupt-App.`, `${nested[0]}/app.json`, 'Den Ordner neben die Haupt-App verschieben (gemeinsamer Elternordner) und in VS Code als Multi-Root-Workspace öffnen.');
-    return passed('Keine verschachtelten Apps.');
+    if (nested.length) return failed(L(`App „${nested[0]}“ liegt innerhalb einer anderen App; der Compiler übernimmt deren Quelltext in die Haupt-App.`, `App "${nested[0]}" lies inside another app; the compiler pulls its source into the main app.`), `${nested[0]}/app.json`, L('Den Ordner neben die Haupt-App verschieben (gemeinsamer Elternordner) und in VS Code als Multi-Root-Workspace öffnen.', 'Move the folder next to the main app (common parent folder) and open it in VS Code as a multi-root workspace.'));
+    return passed(L('Keine verschachtelten Apps.', 'No nested apps.'));
   },
   naming(root) {
     const specFile = path.join(root, 'al-agentura.json');
@@ -189,21 +192,21 @@ export const CHECKS = {
     for (const file of walk(root).filter(f => /\.al$/i.test(f))) {
       for (const match of stripAl(read(root, file)).matchAll(OBJECT)) {
         const name = match[2].replace(/"/g, ''), limit = /^permissionset$/i.test(match[1]) ? 20 : 30;
-        if (name.length > limit) return failed(`Objektname „${name}“ ist länger als ${limit} Zeichen.`, file, 'Namen kürzen.');
-        if (affix && !name.toLowerCase().includes(affix.toLowerCase())) return failed(`Objektname „${name}“ ohne Affix ${affix}.`, file, 'Affix ergänzen.');
+        if (name.length > limit) return failed(L(`Objektname „${name}“ ist länger als ${limit} Zeichen.`, `Object name "${name}" is longer than ${limit} characters.`), file, L('Namen kürzen.', 'Shorten the name.'));
+        if (affix && !name.toLowerCase().includes(affix.toLowerCase())) return failed(L(`Objektname „${name}“ ohne Affix ${affix}.`, `Object name "${name}" without affix ${affix}.`), file, L('Affix ergänzen.', 'Add the affix.'));
       }
     }
-    return passed(affix ? `Namenslängen und Affix ${affix} geprüft (Textprüfung).` : 'Namenslängen geprüft (Textprüfung); kein Affix festgelegt.');
+    return passed(affix ? L(`Namenslängen und Affix ${affix} geprüft (Textprüfung).`, `Name lengths and affix ${affix} checked (text check).`) : L('Namenslängen geprüft (Textprüfung); kein Affix festgelegt.', 'Name lengths checked (text check); no affix defined.'));
   },
   guidelines(root) {
     const standard = 'docs/engineering/AL_STANDARD.md';
-    if (!fs.existsSync(path.join(root, standard))) return failed('AL-Entwicklungsregeln fehlen.', standard, 'Über „AL Agent: Improve Project“ ergänzen.');
-    if (!fs.existsSync(path.join(root, 'AGENTS.md')) || !read(root, 'AGENTS.md').includes('AL_STANDARD.md')) return failed('AGENTS.md verweist nicht auf die AL-Regeln.', 'AGENTS.md', `Verweis auf ${standard} ergänzen.`);
-    return passed('AL-Regeln vorhanden und aus AGENTS.md erreichbar (keine inhaltliche Code-Prüfung).');
+    if (!fs.existsSync(path.join(root, standard))) return failed(L('AL-Entwicklungsregeln fehlen.', 'AL development rules are missing.'), standard, L('Über „AL Agent: Improve Project“ ergänzen.', 'Add them via "AL Agent: Improve Project".'));
+    if (!fs.existsSync(path.join(root, 'AGENTS.md')) || !read(root, 'AGENTS.md').includes('AL_STANDARD.md')) return failed(L('AGENTS.md verweist nicht auf die AL-Regeln.', 'AGENTS.md does not refer to the AL rules.'), 'AGENTS.md', L(`Verweis auf ${standard} ergänzen.`, `Add a reference to ${standard}.`));
+    return passed(L('AL-Regeln vorhanden und aus AGENTS.md erreichbar (keine inhaltliche Code-Prüfung).', 'AL rules present and reachable from AGENTS.md (no check of code content).'));
   },
   symbols(root) {
     const missing = apps(root).flatMap(app => missingSymbols(root, app).map(name => `${app || '.'}: ${name}`));
-    return missing.length ? blocked(`Symbole fehlen: ${missing.join(', ')}`, '„AL: Download symbols“ je App ausführen.') : passed('Benötigte Symbolpakete liegen in .alpackages (Versionen prüft der Compiler).');
+    return missing.length ? blocked(L(`Symbole fehlen: ${missing.join(', ')}`, `Symbols missing: ${missing.join(', ')}`), L('„AL: Download symbols“ je App ausführen.', 'Run "AL: Download symbols" for each app.')) : passed(L('Benötigte Symbolpakete liegen in .alpackages (Versionen prüft der Compiler).', 'Required symbol packages are in .alpackages (versions are checked by the compiler).'));
   },
   references(root) {
     for (const file of walk(root).filter(f => /\.md$/i.test(f))) {
@@ -213,48 +216,48 @@ export const CHECKS = {
         if (!target || /^[a-z][a-z0-9+.-]*:/i.test(target)) continue;
         let decoded;
         try { decoded = decodeURIComponent(target); } catch { decoded = target; }
-        if (!fs.existsSync(path.resolve(root, path.dirname(file), decoded))) return failed(`Verweis ohne Ziel: ${target}`, file, 'Verweis oder Datei korrigieren.');
+        if (!fs.existsSync(path.resolve(root, path.dirname(file), decoded))) return failed(L(`Verweis ohne Ziel: ${target}`, `Reference without target: ${target}`), file, L('Verweis oder Datei korrigieren.', 'Fix the reference or the file.'));
       }
     }
     for (const addIn of addIns(root)) {
-      if (addIn.external) return failed('Externe Ressource im ControlAddIn.', addIn.file, 'Ressource lokal bündeln.');
-      for (const resource of addIn.resources) if (!fs.existsSync(path.join(root, addIn.app, resource))) return failed(`Ressource fehlt: ${resource}`, addIn.file, 'Pfad korrigieren.');
+      if (addIn.external) return failed(L('Externe Ressource im ControlAddIn.', 'External resource in the ControlAddIn.'), addIn.file, L('Ressource lokal bündeln.', 'Bundle the resource locally.'));
+      for (const resource of addIn.resources) if (!fs.existsSync(path.join(root, addIn.app, resource))) return failed(L(`Ressource fehlt: ${resource}`, `Resource missing: ${resource}`), addIn.file, L('Pfad korrigieren.', 'Fix the path.'));
     }
-    return passed('Markdown-Verweise und ControlAddIn-Ressourcen vorhanden.');
+    return passed(L('Markdown-Verweise und ControlAddIn-Ressourcen vorhanden.', 'Markdown references and ControlAddIn resources present.'));
   },
   bridge(root) {
     const found = addIns(root);
-    if (!found.length) return blocked('Kein ControlAddIn-Objekt gefunden.', 'ControlAddIn anlegen oder Gate entfernen.');
+    if (!found.length) return blocked(L('Kein ControlAddIn-Objekt gefunden.', 'No ControlAddIn object found.'), L('ControlAddIn anlegen oder Gate entfernen.', 'Create a ControlAddIn or remove the gate.'));
     for (const addIn of found) {
       const scripts = addIn.scripts.map(s => path.join(addIn.app, s)).filter(s => fs.existsSync(path.join(root, s))).map(s => read(root, s)).join('\n')
         .replace(/\/\*[\s\S]*?\*\/|^\s*\/\/[^\n]*/gm, '');
       for (const name of addIn.procedures) {
-        if (!new RegExp(`(window\\.${name}\\s*=|function\\s+${name}\\s*\\()`).test(scripts)) return failed(`AL-Prozedur ${name} hat keine JS-Funktion.`, addIn.file, `window.${name} implementieren.`);
+        if (!new RegExp(`(window\\.${name}\\s*=|function\\s+${name}\\s*\\()`).test(scripts)) return failed(L(`AL-Prozedur ${name} hat keine JS-Funktion.`, `AL procedure ${name} has no JS function.`), addIn.file, L(`window.${name} implementieren.`, `Implement window.${name}.`));
       }
       const invoked = new Set([...scripts.matchAll(/(?:InvokeExtensibilityMethod|invoke)\s*\(\s*['"](\w+)['"]/g)].map(m => m[1]));
-      for (const name of addIn.events) if (!invoked.has(name)) return failed(`AL-Event ${name} wird in JS nie ausgelöst.`, addIn.file, 'Aufruf ergänzen oder Event entfernen.');
-      for (const name of invoked) if (!addIn.events.includes(name)) return failed(`JS ruft nicht deklariertes Event ${name} auf.`, addIn.file, 'Event in AL deklarieren.');
+      for (const name of addIn.events) if (!invoked.has(name)) return failed(L(`AL-Event ${name} wird in JS nie ausgelöst.`, `AL event ${name} is never raised in JS.`), addIn.file, L('Aufruf ergänzen oder Event entfernen.', 'Add the call or remove the event.'));
+      for (const name of invoked) if (!addIn.events.includes(name)) return failed(L(`JS ruft nicht deklariertes Event ${name} auf.`, `JS calls the undeclared event ${name}.`), addIn.file, L('Event in AL deklarieren.', 'Declare the event in AL.'));
     }
-    return passed('Events und Prozeduren stimmen statisch überein (kein BC-Nachweis).');
+    return passed(L('Events und Prozeduren stimmen statisch überein (kein BC-Nachweis).', 'Events and procedures match statically (no BC evidence).'));
   },
   async 'js-syntax'(root, gate, context) {
     const files = walk(root).filter(f => /\.(js|mjs)$/i.test(f));
-    if (!files.length) return blocked('Keine JavaScript-Dateien.', 'Gate entfernen oder Skripte anlegen.');
+    if (!files.length) return blocked(L('Keine JavaScript-Dateien.', 'No JavaScript files.'), L('Gate entfernen oder Skripte anlegen.', 'Remove the gate or create scripts.'));
     for (const file of files) {
       const result = await execute([process.execPath, '--check', file], root, gate.timeoutSeconds, context);
-      if (result.status !== 'pass') return { ...result, file, next: 'Syntaxfehler korrigieren.' };
+      if (result.status !== 'pass') return { ...result, file, next: L('Syntaxfehler korrigieren.', 'Fix the syntax error.') };
     }
-    return passed(`${files.length} Dateien ohne Syntaxfehler.`);
+    return passed(L(`${files.length} Dateien ohne Syntaxfehler.`, `${files.length} files without syntax errors.`));
   },
   secrets(root) {
     for (const file of walk(root)) {
-      if (/(^|\/)\.env(\.|$)/.test(file) && !/\.example$/.test(file)) return failed('.env-Datei im Projekt.', file, 'Entfernen und ignorieren.');
+      if (/(^|\/)\.env(\.|$)/.test(file) && !/\.example$/.test(file)) return failed(L('.env-Datei im Projekt.', '.env file in the project.'), file, L('Entfernen und ignorieren.', 'Remove and ignore it.'));
       if (!/\.(al|js|mjs|json|md|yml|yaml|xml|txt|ps1|sh|config)$/i.test(file)) continue;
       if (/-----BEGIN [A-Z ]*PRIVATE KEY-----|\bAKIA[0-9A-Z]{16}\b|(?:password|client[-_]?secret|api[-_]?key|access[-_]?token)["']?\s*[:=]\s*["'][^"'$<{\s]{8,}["']/i.test(read(root, file))) {
-        return failed('Mögliches Geheimnis (Wert wird nicht ausgegeben).', file, 'Entfernen und Zugang erneuern.');
+        return failed(L('Mögliches Geheimnis (Wert wird nicht ausgegeben).', 'Possible secret (value is not printed).'), file, L('Entfernen und Zugang erneuern.', 'Remove it and renew the access.'));
       }
     }
-    return passed('Keine der geprüften Muster gefunden (keine Garantie).');
+    return passed(L('Keine der geprüften Muster gefunden (keine Garantie).', 'None of the checked patterns found (no guarantee).'));
   }
 };
 
@@ -359,11 +362,11 @@ export function execute(command, root, timeoutSeconds, context) {
       context.signal.removeEventListener('abort', onCancel);
       resolve({ ...result, ...(context.analyze ? context.analyze(full) : {}), log: redact(log, root) });
     };
-    child.on('error', error => done(error.code === 'ENOENT' ? blocked(`Werkzeug nicht gefunden: ${command[0]}`, 'Werkzeug installieren oder Gate konfigurieren.') : failed(`Start fehlgeschlagen: ${error.code}`)));
+    child.on('error', error => done(error.code === 'ENOENT' ? blocked(L(`Werkzeug nicht gefunden: ${command[0]}`, `Tool not found: ${command[0]}`), L('Werkzeug installieren oder Gate konfigurieren.', 'Install the tool or configure the gate.')) : failed(L(`Start fehlgeschlagen: ${error.code}`, `Start failed: ${error.code}`))));
     child.on('close', code => {
-      if (reason === 'cancel') done({ status: 'cancelled', reason: 'Abgebrochen.' });
-      else if (reason === 'timeout') done(failed(`Zeitlimit ${timeoutSeconds || 600}s überschritten.`, undefined, 'Ursache prüfen oder Limit anpassen.'));
-      else done(code === 0 ? { ...passed('Exitcode 0.'), exitCode: 0 } : { ...failed(`Exitcode ${code}.`, undefined, 'Ausgabe prüfen.'), exitCode: code });
+      if (reason === 'cancel') done({ status: 'cancelled', reason: L('Abgebrochen.', 'Cancelled.') });
+      else if (reason === 'timeout') done(failed(L(`Zeitlimit ${timeoutSeconds || 600}s überschritten.`, `Time limit of ${timeoutSeconds || 600}s exceeded.`), undefined, L('Ursache prüfen oder Limit anpassen.', 'Check the cause or adjust the limit.')));
+      else done(code === 0 ? { ...passed(L('Exitcode 0.', 'Exit code 0.')), exitCode: 0 } : { ...failed(L(`Exitcode ${code}.`, `Exit code ${code}.`), undefined, L('Ausgabe prüfen.', 'Check the output.')), exitCode: code });
     });
     if (context.signal.aborted) onCancel();
   });
@@ -371,7 +374,7 @@ export function execute(command, root, timeoutSeconds, context) {
 
 /** A compiler exit code alone does not show whether the analyzers ran or what they reported. */
 export function analyzerOutcome(output) {
-  if (/\bAD0001\b|analyzer[^\n]*(could not be (found|loaded)|cannot be (found|loaded))/i.test(output)) return { status: 'blocked', reason: 'Analyzer konnte nicht geladen werden.', next: 'AL Language aktualisieren oder neu installieren.' };
+  if (/\bAD0001\b|analyzer[^\n]*(could not be (found|loaded)|cannot be (found|loaded))/i.test(output)) return { status: 'blocked', reason: L('Analyzer konnte nicht geladen werden.', 'An analyzer could not be loaded.'), next: L('AL Language aktualisieren oder neu installieren.', 'Update or reinstall AL Language.') };
   const warnings = (output.match(/\bwarning [A-Z]{2,3}\d{3,4}\b/g) || []).length;
   return { warnings };
 }
@@ -379,43 +382,43 @@ export function analyzerOutcome(output) {
 async function runGate(root, config, gate, context) {
   for (const id of gate.dependsOn || []) {
     const before = context.results.find(r => r.id === id);
-    if (before && ['fail', 'blocked', 'cancelled'].includes(before.status)) return blocked(`Vorgänger nicht bestanden: ${id}`, 'Zuerst den Vorgänger beheben.');
+    if (before && ['fail', 'blocked', 'cancelled'].includes(before.status)) return blocked(L(`Vorgänger nicht bestanden: ${id}`, `Predecessor not passed: ${id}`), L('Zuerst den Vorgänger beheben.', 'Fix the predecessor first.'));
   }
-  for (const required of gate.requiresPaths || []) if (!fs.existsSync(path.join(root, required))) return blocked(`Voraussetzung fehlt: ${required}`, gate.hint || 'Voraussetzung schaffen.');
+  for (const required of gate.requiresPaths || []) if (!fs.existsSync(path.join(root, required))) return blocked(L(`Voraussetzung fehlt: ${required}`, `Prerequisite missing: ${required}`), gate.hint || L('Voraussetzung schaffen.', 'Provide the prerequisite.'));
   if (gate.type === 'manual') {
     const file = 'harness/evidence/manual.json';
     const entry = fs.existsSync(path.join(root, file)) ? JSON.parse(read(root, file))[gate.id] : undefined;
-    if (!entry || !['pass', 'fail'].includes(entry.status)) return blocked('Manueller Nachweis fehlt.', gate.hint || `Ergebnis in ${file} festhalten.`);
-    if (entry.fingerprint !== context.fingerprint) return blocked('Manueller Nachweis ist veraltet (Inhalt geändert).', 'Erneut prüfen.');
-    return { status: entry.status, reason: `Manuell ${entry.date || ''} ${entry.note || ''}`.trim() };
+    if (!entry || !['pass', 'fail'].includes(entry.status)) return blocked(L('Manueller Nachweis fehlt.', 'Manual evidence is missing.'), gate.hint || L(`Ergebnis in ${file} festhalten.`, `Record the result in ${file}.`));
+    if (entry.fingerprint !== context.fingerprint) return blocked(L('Manueller Nachweis ist veraltet (Inhalt geändert).', 'Manual evidence is outdated (content changed).'), L('Erneut prüfen.', 'Check again.'));
+    return { status: entry.status, reason: L(`Manuell ${entry.date || ''} ${entry.note || ''}`, `Manual ${entry.date || ''} ${entry.note || ''}`).trim() };
   }
   if (gate.sandbox) {
     const environment = gate.sandbox;
-    if (environment.type === 'Production') return failed('Produktive Umgebung ist für Testläufe gesperrt.', 'harness/harness.config.json', 'Sandbox konfigurieren.');
-    if (environment.type !== 'Sandbox' || !environment.name || /YOUR_|^prod/i.test(environment.name)) return blocked('Keine verifizierte Sandbox konfiguriert.', 'sandbox.type = "Sandbox" und Namen eintragen.');
+    if (environment.type === 'Production') return failed(L('Produktive Umgebung ist für Testläufe gesperrt.', 'Production environments are blocked for test runs.'), 'harness/harness.config.json', L('Sandbox konfigurieren.', 'Configure a sandbox.'));
+    if (environment.type !== 'Sandbox' || !environment.name || /YOUR_|^prod/i.test(environment.name)) return blocked(L('Keine verifizierte Sandbox konfiguriert.', 'No verified sandbox configured.'), L('sandbox.type = "Sandbox" und Namen eintragen.', 'Set sandbox.type = "Sandbox" and a name.'));
   }
   if (gate.type === 'builtin') {
-    if (!Object.hasOwn(CHECKS, gate.check)) return blocked(`Unbekannte Prüfung: ${gate.check}`, 'Runner aktualisieren.');
+    if (!Object.hasOwn(CHECKS, gate.check)) return blocked(L(`Unbekannte Prüfung: ${gate.check}`, `Unknown check: ${gate.check}`), L('Runner aktualisieren.', 'Update the runner.'));
     return CHECKS[gate.check](root, gate, context);
   }
-  if (!Array.isArray(gate.command) || !gate.command.length) return blocked('Kein Befehl konfiguriert.', gate.hint || 'command in harness/harness.config.json eintragen.');
+  if (!Array.isArray(gate.command) || !gate.command.length) return blocked(L('Kein Befehl konfiguriert.', 'No command configured.'), gate.hint || L('command in harness/harness.config.json eintragen.', 'Enter command in harness/harness.config.json.'));
   const missing = [];
   let tools;
   const found = () => (tools ||= detectTools(root));
   const command = gate.command.map(part => String(part)
-    .replace(/\$\{env:([A-Za-z_][A-Za-z0-9_]*)\}/g, (m, name) => process.env[name] ?? (missing.push(`Umgebungsvariable ${name}`), m))
-    .replace(/\$\{al:alc\}/g, m => found().alc ?? (missing.push('AL-Compiler (Erweiterung „AL Language“)'), m))
+    .replace(/\$\{env:([A-Za-z_][A-Za-z0-9_]*)\}/g, (m, name) => process.env[name] ?? (missing.push(L(`Umgebungsvariable ${name}`, `Environment variable ${name}`)), m))
+    .replace(/\$\{al:alc\}/g, m => found().alc ?? (missing.push(L('AL-Compiler (Erweiterung „AL Language“)', 'AL compiler ("AL Language" extension)')), m))
     .replace(/\$\{al:analyzers:([A-Za-z,]+)\}/g, (m, names) => names.split(',').map(name => found().analyzers[name] ?? (missing.push(`Analyzer ${name}`), m)).join(',')));
-  if (missing.length) return blocked(`Voraussetzung fehlt: ${[...new Set(missing)].join(', ')}`, gate.hint || 'Voraussetzung schaffen.');
+  if (missing.length) return blocked(L(`Voraussetzung fehlt: ${[...new Set(missing)].join(', ')}`, `Prerequisite missing: ${[...new Set(missing)].join(', ')}`), gate.hint || L('Voraussetzung schaffen.', 'Provide the prerequisite.'));
   // The executable is literal: it must come from the allow list, never from the environment or project.
-  if (!(config.allowedExecutables || []).includes(gate.command[0])) return blocked(`Programm nicht erlaubt: ${gate.command[0]}`, 'allowedExecutables bewusst ergänzen.');
+  if (!(config.allowedExecutables || []).includes(gate.command[0])) return blocked(L(`Programm nicht erlaubt: ${gate.command[0]}`, `Program not allowed: ${gate.command[0]}`), L('allowedExecutables bewusst ergänzen.', 'Extend allowedExecutables deliberately.'));
   let tool = command[0] === 'node' ? process.execPath : command[0];
   if (command[0] === 'dotnet' && gate.command.includes('${al:alc}')) {
-    if (!found().dotnet) return blocked(`.NET ${found().dotnetRequired || ''} nicht gefunden.`.replace('  ', ' '), 'Passende .NET-Laufzeit installieren oder DOTNET_PATH setzen.');
+    if (!found().dotnet) return blocked(L(`.NET ${found().dotnetRequired || ''} nicht gefunden.`, `.NET ${found().dotnetRequired || ''} not found.`).replace('  ', ' '), L('Passende .NET-Laufzeit installieren oder DOTNET_PATH setzen.', 'Install a matching .NET runtime or set DOTNET_PATH.'));
     tool = found().dotnet;
   }
   const result = await execute([tool, ...command.slice(1)], root, gate.timeoutSeconds, { signal: context.signal, ...(gate.kind === 'analyzer' ? { analyze: analyzerOutcome } : {}) });
-  if (gate.kind === 'analyzer' && result.status === 'pass') result.reason = `Analyzer ausgeführt, ${result.warnings} Warnungen.`;
+  if (gate.kind === 'analyzer' && result.status === 'pass') result.reason = L(`Analyzer ausgeführt, ${result.warnings} Warnungen.`, `Analyzers executed, ${result.warnings} warnings.`);
   const version = command[0] === 'node' ? process.version : tools?.extensionVersion && `AL Language ${tools.extensionVersion}`;
   return { ...result, tool: gate.command[0], ...(version ? { toolVersion: version } : {}) };
 }
@@ -426,17 +429,17 @@ function evidenceFile(root) {
   const directory = path.join(root, 'harness/evidence');
   fs.mkdirSync(directory, { recursive: true });
   const file = path.join(directory, 'latest.json');
-  if (fs.realpathSync(directory) !== directory || (fs.existsSync(file) && fs.lstatSync(file).isSymbolicLink())) throw new Error('Nachweisziel ist ein Symlink.');
+  if (fs.realpathSync(directory) !== directory || (fs.existsSync(file) && fs.lstatSync(file).isSymbolicLink())) throw new Error(L('Nachweisziel ist ein Symlink.', 'The evidence target is a symlink.'));
   return file;
 }
 
 export function loadConfig(root, file = 'harness/harness.config.json') {
   const config = JSON.parse(read(root, file));
-  if (config.schemaVersion !== CONTRACT_VERSION) throw new Error('Unbekannte Konfigurationsversion.');
-  if (!Array.isArray(config.gates) || !config.gates.length) throw new Error('Keine Gates definiert.');
+  if (config.schemaVersion !== CONTRACT_VERSION) throw new Error(L('Unbekannte Konfigurationsversion.', 'Unknown configuration version.'));
+  if (!Array.isArray(config.gates) || !config.gates.length) throw new Error(L('Keine Gates definiert.', 'No gates defined.'));
   const ids = new Set();
   for (const gate of config.gates) {
-    if (!/^[a-z0-9-]+$/.test(gate.id) || ids.has(gate.id) || !['builtin', 'command', 'manual'].includes(gate.type) || typeof gate.required !== 'boolean') throw new Error(`Ungültiges Gate: ${gate.id}`);
+    if (!/^[a-z0-9-]+$/.test(gate.id) || ids.has(gate.id) || !['builtin', 'command', 'manual'].includes(gate.type) || typeof gate.required !== 'boolean') throw new Error(L(`Ungültiges Gate: ${gate.id}`, `Invalid gate: ${gate.id}`));
     ids.add(gate.id);
   }
   return config;
@@ -456,7 +459,7 @@ function before(root, since, file) {
   const git = args => spawnSync('git', ['-C', root, ...args], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
   if (!since || git(['cat-file', '-e', `${since}:./${file}`]).status !== 0) return ''; // new since then
   const shown = git(['show', `${since}:./${file}`]);
-  if (shown.status !== 0) throw new Error(`Alter Stand nicht lesbar: ${file}`);
+  if (shown.status !== 0) throw new Error(L(`Alter Stand nicht lesbar: ${file}`, `Old version not readable: ${file}`));
   return shown.stdout;
 }
 
@@ -494,25 +497,25 @@ const SCOPES = { static: ['text', 'command'], build: ['text', 'command', 'symbol
  */
 export async function run(root, { gates = [], automated = false, scope = automated ? 'automated' : 'all', since, signal = new AbortController().signal } = {}) {
   const config = loadConfig(root);
-  for (const id of gates) if (!config.gates.some(g => g.id === id)) throw new Error(`Unbekanntes Gate: ${id}`);
+  for (const id of gates) if (!config.gates.some(g => g.id === id)) throw new Error(L(`Unbekanntes Gate: ${id}`, `Unknown gate: ${id}`));
   const results = [];
   const context = { signal, results, fingerprint: fingerprint(root) };
   const changed = changedFiles(root, since);
   for (const gate of config.gates) {
-    const base = { id: gate.id, title: gate.title || gate.id, kind: kindOf(gate), scope: gate.scope || 'Projekt', required: gate.required };
-    if (signal.aborted) { results.push({ ...base, status: 'cancelled', reason: 'Abgebrochen.', durationMs: 0 }); continue; }
+    const base = { id: gate.id, title: gate.title || gate.id, kind: kindOf(gate), scope: gate.scope || L('Projekt', 'Project'), required: gate.required };
+    if (signal.aborted) { results.push({ ...base, status: 'cancelled', reason: L('Abgebrochen.', 'Cancelled.'), durationMs: 0 }); continue; }
     if (!applies(root, gate, changed, since)) {
-      results.push({ ...base, status: 'not_applicable', reason: `Keine passende Änderung seit ${since} (${changed.length} geänderte Dateien).`, durationMs: 0 });
+      results.push({ ...base, status: 'not_applicable', reason: L(`Keine passende Änderung seit ${since} (${changed.length} geänderte Dateien).`, `No matching change since ${since} (${changed.length} changed files).`), durationMs: 0 });
       continue;
     }
-    const outside = gate.type === 'manual' ? scope !== 'all' && 'Manuelle Prüfung; separat nachzuweisen.'
-      : SCOPES[scope] && !SCOPES[scope].includes(kindOf(gate)) && `Nicht Teil des Laufs „${scope}“; damit nicht nachgewiesen.`;
+    const outside = gate.type === 'manual' ? scope !== 'all' && L('Manuelle Prüfung; separat nachzuweisen.', 'Manual check; to be proven separately.')
+      : SCOPES[scope] && !SCOPES[scope].includes(kindOf(gate)) && L(`Nicht Teil des Laufs „${scope}“; damit nicht nachgewiesen.`, `Not part of the "${scope}" run; therefore not proven.`);
     if (outside) { results.push({ ...base, excluded: true, status: 'skipped', reason: outside, durationMs: 0 }); continue; }
-    if (gates.length && !gates.includes(gate.id)) { results.push({ ...base, status: 'skipped', reason: 'Nicht ausgewählt.', durationMs: 0 }); continue; }
+    if (gates.length && !gates.includes(gate.id)) { results.push({ ...base, status: 'skipped', reason: L('Nicht ausgewählt.', 'Not selected.'), durationMs: 0 }); continue; }
     const start = Date.now();
     let result;
     try { result = await runGate(root, config, gate, context); }
-    catch (error) { result = failed(redact(`Prüfung nicht auswertbar: ${error.message}`, root), undefined, 'Datei- und Konfigurationsinhalt prüfen.'); }
+    catch (error) { result = failed(redact(L(`Prüfung nicht auswertbar: ${error.message}`, `Check cannot be evaluated: ${error.message}`), root), undefined, L('Datei- und Konfigurationsinhalt prüfen.', 'Check the file and configuration content.')); }
     results.push({ ...base, ...result, durationMs: Date.now() - start });
   }
   const revision = fingerprint(root);
@@ -526,16 +529,16 @@ async function main(argv) {
   const option = name => argv.flatMap((value, index) => (value === name ? [argv[index + 1]] : []));
   const root = fs.realpathSync(option('--root')[0] || process.cwd());
   if (argv.includes('--doctor')) { console.log(JSON.stringify(doctor(root), null, argv.includes('--json') ? 0 : 2)); return 0; }
-  if (argv.includes('--list')) { for (const g of loadConfig(root).gates) console.log(`${g.id}\t${g.required ? 'Pflicht' : 'optional'}\t${g.type}`); return 0; }
+  if (argv.includes('--list')) { for (const g of loadConfig(root).gates) console.log(`${g.id}\t${g.required ? L('Pflicht', 'required') : 'optional'}\t${g.type}`); return 0; }
   const evidence = path.join(root, 'harness/evidence/latest.json');
   if (argv.includes('--status')) {
-    if (!fs.existsSync(evidence)) { console.log('Kein Nachweis vorhanden.'); return 2; }
+    if (!fs.existsSync(evidence)) { console.log(L('Kein Nachweis vorhanden.', 'No evidence present.')); return 2; }
     const stored = JSON.parse(fs.readFileSync(evidence, 'utf8'));
     const stale = stored.fingerprint !== fingerprint(root);
-    console.log(stale ? 'Nachweis veraltet: Inhalt wurde geändert.' : `Letzter Stand: ${stored.status} (${stored.date})`);
+    console.log(stale ? L('Nachweis veraltet: Inhalt wurde geändert.', 'Evidence outdated: content has changed.') : L(`Letzter Stand: ${stored.status} (${stored.date})`, `Last state: ${stored.status} (${stored.date})`));
     return stale ? 2 : exitCode(stored.status);
   }
-  if (option('--expect-config').length && option('--expect-config')[0] !== configHash(root)) throw new Error('Konfiguration wurde nach der Bestätigung geändert.');
+  if (option('--expect-config').length && option('--expect-config')[0] !== configHash(root)) throw new Error(L('Konfiguration wurde nach der Bestätigung geändert.', 'The configuration was changed after confirmation.'));
   const abort = new AbortController();
   for (const name of ['SIGINT', 'SIGTERM']) process.on(name, () => abort.abort());
   const scope = argv.includes('--static') ? 'static' : argv.includes('--build') ? 'build' : argv.includes('--automated') ? 'automated' : 'all';
@@ -543,14 +546,14 @@ async function main(argv) {
   if (argv.includes('--evidence')) fs.writeFileSync(evidenceFile(root), JSON.stringify(report, null, 2) + '\n');
   if (argv.includes('--json')) console.log(JSON.stringify(report));
   else {
-    for (const r of report.results) console.log(`${r.status.toUpperCase().padEnd(9)} ${r.id} [${r.required ? 'Pflicht' : 'optional'}]: ${r.reason}${r.file ? ` [${r.file}]` : ''}${r.status !== 'pass' && r.next ? ` → ${r.next}` : ''}`);
-    console.log(`\nGesamt: ${report.status}; Fingerprint ${report.fingerprint.slice(0, 12)}`);
-    if (report.changesKnown === false) console.log(`Änderungen seit „${report.since}“ nicht ermittelbar; alle Prüfungen gelten als anwendbar.`);
-    if (report.notExecutedRequired.length) console.log(`Nicht ausgeführte Pflichtprüfungen (${report.notExecutedRequired.length}): ${report.notExecutedRequired.join(', ')}. Das Ergebnis gilt nur für die ausgeführten Prüfungen.`);
+    for (const r of report.results) console.log(`${r.status.toUpperCase().padEnd(9)} ${r.id} [${r.required ? L('Pflicht', 'required') : 'optional'}]: ${r.reason}${r.file ? ` [${r.file}]` : ''}${r.status !== 'pass' && r.next ? ` → ${r.next}` : ''}`);
+    console.log(L(`\nGesamt: ${report.status}; Fingerprint ${report.fingerprint.slice(0, 12)}`, `\nOverall: ${report.status}; fingerprint ${report.fingerprint.slice(0, 12)}`));
+    if (report.changesKnown === false) console.log(L(`Änderungen seit „${report.since}“ nicht ermittelbar; alle Prüfungen gelten als anwendbar.`, `Changes since "${report.since}" cannot be determined; all checks count as applicable.`));
+    if (report.notExecutedRequired.length) console.log(L(`Nicht ausgeführte Pflichtprüfungen (${report.notExecutedRequired.length}): ${report.notExecutedRequired.join(', ')}. Das Ergebnis gilt nur für die ausgeführten Prüfungen.`, `Required checks not executed (${report.notExecutedRequired.length}): ${report.notExecutedRequired.join(', ')}. The result applies only to the executed checks.`));
   }
   return exitCode(report.status);
 }
 
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) {
-  main(process.argv.slice(2)).then(code => { process.exitCode = code; }, error => { console.error(`Konfigurationsfehler: ${error.message}`); process.exitCode = 4; });
+  main(process.argv.slice(2)).then(code => { process.exitCode = code; }, error => { console.error(L(`Konfigurationsfehler: ${error.message}`, `Configuration error: ${error.message}`)); process.exitCode = 4; });
 }

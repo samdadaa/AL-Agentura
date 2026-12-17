@@ -12,6 +12,7 @@ import { carriesNothing } from './documents';
 import { compactTicket, dependencyNames, openContradictions, standardObjects, subjectText } from './focus';
 import { isFinished, mission, ticketStatus } from './status';
 import { Ticket } from './ticket';
+import { L } from '../locale';
 
 export const DEFAULT_BUDGET = 60000;
 export interface ContextInput {
@@ -81,22 +82,22 @@ function gateLines(gates: readonly Gate[], harness: boolean, adaptive: boolean, 
   const listed = adaptive && !ui ? manual.filter(gate => !gate.appliesTo) : manual;
   const automatic = gates.filter(gate => gate.type !== 'manual').map(gate => gate.id);
   return [
-    ...(folder === undefined ? [] : [`- Das Harness liegt ${folder ? `in \`${folder}/\`` : 'im Projektstamm'}; Befehle dort ausführen.`]),
-    ...(finished ? ['- Erneut ausführen nur, wenn du etwas änderst oder ein Nachweis fehlt oder veraltet ist.'] : []),
-    ...(adaptive ? ['- Vor der ersten Änderung `git rev-parse HEAD` merken. Prüfen mit `node harness/run.mjs --evidence --since <dieser Commit>`; das Harness wertet anhand der echten Änderungen aus, was gilt (`not_applicable` zählt nicht als bestanden).']
-      : harness ? [`- \`node harness/run.mjs --evidence\` ist maßgeblich und führt die Pflichtgates aus (${automatic.length} automatisch).`]
-        : [`- Pflichtgates: ${automatic.join(', ')}.`]),
-    ...(listed.length ? [`- Manuell Pflicht: ${listed.map(gate => gate.id).join(', ')}.`] : []),
-    ...(listed.length < manual.length ? ['- Weitere manuelle Prüfungen nur, wenn das Harness sie nach der Änderung verlangt.'] : []),
-    '- Nicht Ausgeführtes als offen melden, nie als bestanden.'
+    ...(folder === undefined ? [] : [L(`- Das Harness liegt ${folder ? `in \`${folder}/\`` : 'im Projektstamm'}; Befehle dort ausführen.`, `- The harness lies ${folder ? `in \`${folder}/\`` : 'in the project root'}; run commands there.`)]),
+    ...(finished ? [L('- Erneut ausführen nur, wenn du etwas änderst oder ein Nachweis fehlt oder veraltet ist.', '- Run again only if you change something or evidence is missing or outdated.')] : []),
+    ...(adaptive ? [L('- Vor der ersten Änderung `git rev-parse HEAD` merken. Prüfen mit `node harness/run.mjs --evidence --since <dieser Commit>`; das Harness wertet anhand der echten Änderungen aus, was gilt (`not_applicable` zählt nicht als bestanden).', '- Note `git rev-parse HEAD` before the first change. Verify with `node harness/run.mjs --evidence --since <that commit>`; the harness decides from the real changes what applies (`not_applicable` does not count as passed).')]
+      : harness ? [L(`- \`node harness/run.mjs --evidence\` ist maßgeblich und führt die Pflichtgates aus (${automatic.length} automatisch).`, `- \`node harness/run.mjs --evidence\` is authoritative and runs the required gates (${automatic.length} automatic).`)]
+        : [L(`- Pflichtgates: ${automatic.join(', ')}.`, `- Required gates: ${automatic.join(', ')}.`)]),
+    ...(listed.length ? [L(`- Manuell Pflicht: ${listed.map(gate => gate.id).join(', ')}.`, `- Required manually: ${listed.map(gate => gate.id).join(', ')}.`)] : []),
+    ...(listed.length < manual.length ? [L('- Weitere manuelle Prüfungen nur, wenn das Harness sie nach der Änderung verlangt.', '- Further manual checks only if the harness asks for them after the change.')] : []),
+    L('- Nicht Ausgeführtes als offen melden, nie als bestanden.', '- Report what was not executed as open, never as passed.')
   ];
 }
 
 function readingNote(agents: string | undefined, broad: readonly string[]): string[] {
-  if (broad.length) return [`AGENTS.md verlangt zusätzlich vor jeder Änderung: ${broad.join(', ')}. Diese Projektregel gilt weiterhin.`];
-  return [agents !== undefined && allowsPackage(agents) ? 'Diese Auswahl ersetzt laut AGENTS.md die allgemeine Pflichtlektüre.'
-    : 'Weitere Projektdokumente nur bei konkretem Anlass öffnen; verbindliche Regeln aus AGENTS.md gelten weiter.',
-    'Weitere Themenregeln nennt die Tabelle in AL_STANDARD.md, falls die Arbeit sie doch berührt.'];
+  if (broad.length) return [L(`AGENTS.md verlangt zusätzlich vor jeder Änderung: ${broad.join(', ')}. Diese Projektregel gilt weiterhin.`, `AGENTS.md additionally requires before every change: ${broad.join(', ')}. This project rule still applies.`)];
+  return [agents !== undefined && allowsPackage(agents) ? L('Diese Auswahl ersetzt laut AGENTS.md die allgemeine Pflichtlektüre.', 'According to AGENTS.md this selection replaces the general required reading.')
+    : L('Weitere Projektdokumente nur bei konkretem Anlass öffnen; verbindliche Regeln aus AGENTS.md gelten weiter.', 'Open further project documents only for a concrete reason; binding rules from AGENTS.md still apply.'),
+    L('Weitere Themenregeln nennt die Tabelle in AL_STANDARD.md, falls die Arbeit sie doch berührt.', 'Further topic rules are listed in the table in AL_STANDARD.md in case the work touches them after all.')];
 }
 
 /** Priority: mandatory rules > ticket > direct dependencies > optional details. */
@@ -114,7 +115,7 @@ export function buildContextPackage(input: ContextInput): ContextPackage {
   const selected = [...new Set(input.modules)].map(key => {
     const spec = input.spec?.modules.find(module => module.id === key || module.name === key);
     const found = index.modules.find(module => module.name === (spec?.name ?? key));
-    if (!spec && !found) missing.push(`Modul ${key}`);
+    if (!spec && !found) missing.push(L(`Modul ${key}`, `Module ${key}`));
     return { key, spec, folder: spec ? moduleFolder(input.spec!, spec) : found?.path };
   });
   const dependencies = [...new Set(selected.flatMap(item => item.spec?.dependsOn ?? []))]
@@ -127,7 +128,7 @@ export function buildContextPackage(input: ContextInput): ContextPackage {
 
   const embed = (path: string, mandatory: boolean) => {
     const content = documents[path];
-    if (content === undefined) { missing.push(path); if (mandatory) warnings.push(`Pflichtquelle fehlt: ${path}`); return; }
+    if (content === undefined) { missing.push(path); if (mandatory) warnings.push(L(`Pflichtquelle fehlt: ${path}`, `Required source missing: ${path}`)); return; }
     if (input.reference) {
       if (input.reference.loaded.includes(path)) return;
       if (seenContent.has(content)) { duplicates++; return; }
@@ -135,12 +136,12 @@ export function buildContextPackage(input: ContextInput): ContextPackage {
       (mandatory ? required : optionalRefs).push(path);
       return;
     }
-    if (seenContent.has(content)) { duplicates++; omitted.push({ path, reason: 'Inhaltsgleich bereits enthalten.' }); return; }
-    if (SECRET.test(content)) { omitted.push({ path, reason: 'Mögliches Geheimnis; nicht übernommen.' }); warnings.push(`Mögliches Geheimnis in ${path}.`); return; }
-    if (!mandatory && used + content.length > budget) { count(shares.dropped, content); omitted.push({ path, reason: 'Budget erreicht; bei Bedarf direkt lesen.' }); return; }
+    if (seenContent.has(content)) { duplicates++; omitted.push({ path, reason: L('Inhaltsgleich bereits enthalten.', 'Already included with identical content.') }); return; }
+    if (SECRET.test(content)) { omitted.push({ path, reason: L('Mögliches Geheimnis; nicht übernommen.', 'Possible secret; not included.') }); warnings.push(L(`Mögliches Geheimnis in ${path}.`, `Possible secret in ${path}.`)); return; }
+    if (!mandatory && used + content.length > budget) { count(shares.dropped, content); omitted.push({ path, reason: L('Budget erreicht; bei Bedarf direkt lesen.', 'Budget reached; read directly if needed.') }); return; }
     count(mandatory ? shares.mandatory : shares.optional, content);
     seenContent.add(content); used += content.length; included.push(path);
-    sections.push(`## Quelle: ${path}${mandatory ? ' (Pflicht)' : ''}\n\n${content.trim()}\n`);
+    sections.push(L(`## Quelle: ${path}${mandatory ? ' (Pflicht)' : ''}\n\n${content.trim()}\n`, `## Source: ${path}${mandatory ? ' (required)' : ''}\n\n${content.trim()}\n`));
   };
 
   for (const path of input.inherited?.required.filter(item => item.startsWith('../')) ?? []) embed(path, true);
@@ -151,7 +152,7 @@ export function buildContextPackage(input: ContextInput): ContextPackage {
   const topics = guidelineSelection(subject);
   const conditions = new Map<string, string>();
   embed(AL_STANDARD_PATH, true);
-  if (documents[AL_STANDARD_PATH] === undefined) warnings.push('AL-Entwicklungsstandard fehlt: über „Improve Project“ ergänzen.');
+  if (documents[AL_STANDARD_PATH] === undefined) warnings.push(L('AL-Entwicklungsstandard fehlt: über „Improve Project“ ergänzen.', 'AL development standard is missing: add it via "Improve Project".'));
   // Without the standard there is no topic table either; the project conventions still count.
   const withStandard = documents[AL_STANDARD_PATH] !== undefined;
   for (const path of ['docs/CONVENTIONS.md', ...(withStandard ? topics.required : [])]) embed(path, true);
@@ -159,7 +160,7 @@ export function buildContextPackage(input: ContextInput): ContextPackage {
   // Candidates are named with the moment to open them. A test checklist makes the test rules one.
   const testing = guidelinePath('al/TESTING.md');
   const candidates = [...topics.optional, ...(!topics.required.includes(testing) && !topics.optional.some(item => item.path === testing) && /^#{2,}\s*Tests\b/im.test(input.ticket.body)
-    ? [{ path: testing, when: 'beim Schreiben von Tests' }] : [])];
+    ? [{ path: testing, when: L('beim Schreiben von Tests', 'when writing tests') }] : [])];
   for (const item of withStandard ? candidates : []) {
     if (documents[item.path] === undefined) continue;
     conditions.set(item.path, item.when);
@@ -167,7 +168,7 @@ export function buildContextPackage(input: ContextInput): ContextPackage {
   }
   if (addInUi) {
     if (documents[STANDARD_PATH] !== undefined) embed(STANDARD_PATH, true);
-    else { missing.push(STANDARD_PATH); warnings.push('ControlAddIn ohne Regelprofil: über „Improve Project“ ergänzen.'); }
+    else { missing.push(STANDARD_PATH); warnings.push(L('ControlAddIn ohne Regelprofil: über „Improve Project“ ergänzen.', 'ControlAddIn without a rule profile: add it via "Improve Project".')); }
   }
   const many = (input.ticket.ids?.length ?? 0) > 1;
   const body = many ? shareSections(input.ticket.body) : { text: input.ticket.body, shared: 0 };
@@ -186,12 +187,12 @@ export function buildContextPackage(input: ContextInput): ContextPackage {
   }
 
   const broad = input.reference ? broadReading(documents['AGENTS.md'] ?? '') : [];
-  if (broad.length) warnings.push(`AGENTS.md verlangt vor jeder Änderung zusätzlich ${broad.join(', ')}. Das Paket kann diese Projektregel nicht verkürzen; „Kontextstand prüfen“ aktualisiert eine unverändert erzeugte AGENTS.md oder zeigt den Vergleich.`);
-  if (input.prerequisites?.length) sections.push(['## Abhängigkeiten', '', ...input.prerequisites.map(item => `- ${item.id} ${item.title} (${item.status ?? 'ohne Status'})`), ''].join('\n'));
-  if (required.length || optionalRefs.length) sections.unshift(['## Regeln und Dokumente im Projekt', '',
-    ...(required.length ? ['Vor der ersten Änderung lesen (Pflicht):', ...required.map(path => `- ${path}`)] : []),
-    ...(optionalRefs.length ? ['', 'Nur bei Bedarf lesen:', ...optionalRefs.map(path => `- ${path}${conditions.has(path) ? ` – ${conditions.get(path)}` : ''}`)] : []),
-    '', ...readingNote(documents['AGENTS.md'], broad), ...(input.inherited?.required.length ? ['Bei Abweichungen gilt die näher an der App liegende Regel; verbindliche übergeordnete Vorgaben bleiben gültig.'] : []), ''].join('\n'));
+  if (broad.length) warnings.push(L(`AGENTS.md verlangt vor jeder Änderung zusätzlich ${broad.join(', ')}. Das Paket kann diese Projektregel nicht verkürzen; „Kontextstand prüfen“ aktualisiert eine unverändert erzeugte AGENTS.md oder zeigt den Vergleich.`, `AGENTS.md additionally requires ${broad.join(', ')} before every change. The package cannot shorten this project rule; "Check Context Drift" updates an unchanged generated AGENTS.md or shows the comparison.`));
+  if (input.prerequisites?.length) sections.push([L('## Abhängigkeiten', '## Dependencies'), '', ...input.prerequisites.map(item => L(`- ${item.id} ${item.title} (${item.status ?? 'ohne Status'})`, `- ${item.id} ${item.title} (${item.status ?? 'no status'})`)), ''].join('\n'));
+  if (required.length || optionalRefs.length) sections.unshift([L('## Regeln und Dokumente im Projekt', '## Rules and documents in the project'), '',
+    ...(required.length ? [L('Vor der ersten Änderung lesen (Pflicht):', 'Read before the first change (required):'), ...required.map(path => `- ${path}`)] : []),
+    ...(optionalRefs.length ? ['', L('Nur bei Bedarf lesen:', 'Read only if needed:'), ...optionalRefs.map(path => `- ${path}${conditions.has(path) ? ` – ${conditions.get(path)}` : ''}`)] : []),
+    '', ...readingNote(documents['AGENTS.md'], broad), ...(input.inherited?.required.length ? [L('Bei Abweichungen gilt die näher an der App liegende Regel; verbindliche übergeordnete Vorgaben bleiben gültig.', 'Where they differ, the rule closer to the app applies; binding higher-level requirements stay valid.')] : []), ''].join('\n'));
 
   const folders = [...selected.map(item => item.folder), ...dependencies.map(module => moduleFolder(input.spec!, module))].filter(Boolean) as string[];
   const inScope = (file: string) => !folders.length || folders.some(folder => file.startsWith(`${folder}/`));
@@ -205,7 +206,7 @@ export function buildContextPackage(input: ContextInput): ContextPackage {
   const unmatched = named.filter(name => !confirmed.some(item => item.from === name));
   const guessed = standard.filter(name => !confirmed.some(item => plain(item.name) === plain(name)) && !named.some(item => plain(namedObject(item).name) === plain(name)));
   const listed = folders.length ? all : [...new Set(hits.map(object => object.file))];
-  if (listed.length > MAX_PATHS) omitted.push({ path: `${listed.length - MAX_PATHS} weitere Quelldateien`, reason: 'Liste auf 100 Pfade begrenzt.' });
+  if (listed.length > MAX_PATHS) omitted.push({ path: L(`${listed.length - MAX_PATHS} weitere Quelldateien`, `${listed.length - MAX_PATHS} more source files`), reason: L('Liste auf 100 Pfade begrenzt.', 'List limited to 100 paths.') });
   const sourcePaths = listed.slice(0, MAX_PATHS);
   const words = selected.map(item => item.folder?.split('/').at(-1)?.toLowerCase()).filter(Boolean) as string[];
   const covered = sourcePaths.map(file => file.slice(file.lastIndexOf('/') + 1).split('.')[0].toLowerCase());
@@ -215,11 +216,11 @@ export function buildContextPackage(input: ContextInput): ContextPackage {
   const gates = (input.harness?.gates ?? (input.spec ? gatesFor(input.spec).gates : [])).filter(gate => gate.required);
   // Only findings about files in scope (or app-wide ones) belong to this ticket.
   const issues = index.issues.filter(issue => !issue.path || sourcePaths.includes(issue.path) || /(^|\/)app\.json$/.test(issue.path)).slice(0, 20);
-  if (issues.length) sections.push(['## Bekannte Hinweise aus der Analyse', '', ...issues.map(issue => `- ${issue.path || '.'}: ${issue.message.replace(/ \(auch ([^)]+)\)/, (match, other: string) => (sourcePaths.includes(other) ? match : ' (auch außerhalb des Ticket-Umfangs)'))}`), ''].join('\n'));
+  if (issues.length) sections.push([L('## Bekannte Hinweise aus der Analyse', '## Known findings of the analysis'), '', ...issues.map(issue => L(`- ${issue.path || '.'}: ${issue.message.replace(/ \(auch ([^)]+)\)/, (match, other: string) => (sourcePaths.includes(other) ? match : ' (auch außerhalb des Ticket-Umfangs)'))}`, `- ${issue.path || '.'}: ${issue.message.replace(/ \(also ([^)]+)\)/, (match, other: string) => (sourcePaths.includes(other) ? match : ' (also outside the ticket scope)'))}`)), ''].join('\n'));
   // Each file once, with the objects it declares.
   const entry = (file: string) => {
     const objects = index.objects.filter(object => object.file === file)
-      .map(object => `${object.type} ${object.id ?? ''} "${object.name}"${object.extends ? ` erweitert "${object.extends}"` : ''}`.replace('  ', ' '));
+      .map(object => `${object.type} ${object.id ?? ''} "${object.name}"${object.extends ? L(` erweitert "${object.extends}"`, ` extends "${object.extends}"`) : ''}`.replace('  ', ' '));
     return objects.length ? `- ${file} (${objects.join('; ')})` : `- ${file}`;
   };
   const scripts = [...new Set(index.addIns.flatMap(addIn => addIn.resources.filter(item => item.exists && /\.js$/i.test(item.path))
@@ -228,17 +229,17 @@ export function buildContextPackage(input: ContextInput): ContextPackage {
   // A folder overview only helps in a large project where nothing pointed anywhere.
   const map = folders.length || sourcePaths.length || all.length <= 20 ? [] : folderMap(all, 6);
   const open = openContradictions(input.ticket.body, index.objects, index.complete);
-  if (open.length) sections.push(['## Vor dem Start klären', '', ...open.map(text => `- ${text}`), ''].join('\n'));
-  sections.push([folders.length ? '## Gezielt lesen (Pfade, Inhalt nicht kopiert)' : '## Einstiegspunkte (aus dem Tickettext; Inhalt nicht kopiert)', '',
-    ...(folders.length ? [] : ['Unvollständig: Von hier aus auch Aufrufer, verwendete Objekte, Oberfläche und Tests prüfen, auch in anderen Ordnern.', '']),
-    ...(sourcePaths.length ? sourcePaths.map(entry) : [folders.length ? '- Keine Quelldateien zugeordnet.' : '- Kein vorhandenes Objekt im Projekt passt zum Ticket.']),
-    ...(unmatched.length ? ['', `Im Ticket als Abhängigkeit genannt, keinem Symbol zugeordnet${input.unconfirmedBecause ? ` (${input.unconfirmedBecause})` : ''}: ${unmatched.join(', ')}.`] : []),
-    ...(confirmed.length ? ['', '### In den Symbolen bestätigt', ...confirmed.flatMap(item => [`- ${item.kind} "${item.name}" (Base Application)${item.from && item.from !== item.name ? ` – im Ticket „${item.from}“` : ''}`,
+  if (open.length) sections.push([L('## Vor dem Start klären', '## Clarify before starting'), '', ...open.map(text => `- ${text}`), ''].join('\n'));
+  sections.push([folders.length ? L('## Gezielt lesen (Pfade, Inhalt nicht kopiert)', '## Read specifically (paths, content not copied)') : L('## Einstiegspunkte (aus dem Tickettext; Inhalt nicht kopiert)', '## Entry points (from the ticket text; content not copied)'), '',
+    ...(folders.length ? [] : [L('Unvollständig: Von hier aus auch Aufrufer, verwendete Objekte, Oberfläche und Tests prüfen, auch in anderen Ordnern.', 'Incomplete: from here also check callers, used objects, user interface and tests, also in other folders.'), '']),
+    ...(sourcePaths.length ? sourcePaths.map(entry) : [folders.length ? L('- Keine Quelldateien zugeordnet.', '- No source files assigned.') : L('- Kein vorhandenes Objekt im Projekt passt zum Ticket.', '- No existing object in the project matches the ticket.')]),
+    ...(unmatched.length ? ['', L(`Im Ticket als Abhängigkeit genannt, keinem Symbol zugeordnet${input.unconfirmedBecause ? ` (${input.unconfirmedBecause})` : ''}: ${unmatched.join(', ')}.`, `Named in the ticket as dependency, not assigned to a symbol${input.unconfirmedBecause ? ` (${input.unconfirmedBecause})` : ''}: ${unmatched.join(', ')}.`)] : []),
+    ...(confirmed.length ? ['', L('### In den Symbolen bestätigt', '### Confirmed in the symbols'), ...confirmed.flatMap(item => [L(`- ${item.kind} "${item.name}" (Base Application)${item.from && item.from !== item.name ? ` – im Ticket „${item.from}“` : ''}`, `- ${item.kind} "${item.name}" (Base Application)${item.from && item.from !== item.name ? ` – in the ticket "${item.from}"` : ''}`),
       ...item.events.map(event => `  - Event ${event}`)])] : []),
-    ...(guessed.length ? ['', `Aus den Ticketbegriffen abgeleitet, nicht bestätigt${input.unconfirmedBecause ? ` (${input.unconfirmedBecause})` : ''}: ${guessed.join(', ')}.`] : []),
-    ...(related.length ? ['', '### Verwendet Einstiegsobjekte (laut AL-Sprachdienst)', ...related.map(item => `- ${item.file} (nutzt ${item.uses.map(name => `"${name}"`).join(', ')})`)] : []),
-    ...(addInUi && scripts.length ? ['', '### Oberfläche (ControlAddIn-Skripte)', ...scripts.map(path => `- ${path}`)] : []),
-    ...(map.length ? ['', '### AL-Ordner (Anzahl Dateien)', ...map.map(line => `- ${line}`)] : []),
+    ...(guessed.length ? ['', L(`Aus den Ticketbegriffen abgeleitet, nicht bestätigt${input.unconfirmedBecause ? ` (${input.unconfirmedBecause})` : ''}: ${guessed.join(', ')}.`, `Derived from the ticket terms, not confirmed${input.unconfirmedBecause ? ` (${input.unconfirmedBecause})` : ''}: ${guessed.join(', ')}.`)] : []),
+    ...(related.length ? ['', L('### Verwendet Einstiegsobjekte (laut AL-Sprachdienst)', '### Used by the entry objects (according to the AL language service)'), ...related.map(item => L(`- ${item.file} (nutzt ${item.uses.map(name => `"${name}"`).join(', ')})`, `- ${item.file} (uses ${item.uses.map(name => `"${name}"`).join(', ')})`))] : []),
+    ...(addInUi && scripts.length ? ['', L('### Oberfläche (ControlAddIn-Skripte)', '### User interface (ControlAddIn scripts)'), ...scripts.map(path => `- ${path}`)] : []),
+    ...(map.length ? ['', L('### AL-Ordner (Anzahl Dateien)', '### AL folders (number of files)'), ...map.map(line => `- ${line}`)] : []),
     ...(tests.length ? ['', '### Tests', ...tests.map(path => `- ${path}`)] : []),
     ''].join('\n'));
   // "### ID: title" blocks carry one status each when several tickets were chosen.
@@ -246,17 +247,17 @@ export function buildContextPackage(input: ContextInput): ContextPackage {
   const tickets = (input.ticket.ids ?? [input.ticket.id]).map((id, position) => ({ id, ...(statuses[position] ? { status: statuses[position] } : {}) }));
   const finished = tickets.every(ticket => isFinished(ticket.status));
   const harness = !!input.harness || !!input.spec?.features.includes('harness');
-  if (gates.length) sections.push(['## Prüfungen', '', ...gateLines(gates, harness, !!input.harness?.adaptive, addInUi, input.base ? input.harness?.folder : undefined, finished), ''].join('\n'));
-  else sections.push(['## Prüfungen', '', '- Kein anwendbares Harness gefunden: keine Gate-Befehle erfinden. Build und Tests so weit ausführen, wie das Projekt es vorsieht, und Offenes benennen.', ''].join('\n'));
+  if (gates.length) sections.push([L('## Prüfungen', '## Checks'), '', ...gateLines(gates, harness, !!input.harness?.adaptive, addInUi, input.base ? input.harness?.folder : undefined, finished), ''].join('\n'));
+  else sections.push([L('## Prüfungen', '## Checks'), '', L('- Kein anwendbares Harness gefunden: keine Gate-Befehle erfinden. Build und Tests so weit ausführen, wie das Projekt es vorsieht, und Offenes benennen.', '- No applicable harness found: do not invent gate commands. Run build and tests as far as the project provides them and name what stays open.'), ''].join('\n'));
 
-  const header = ['# Kontextpaket', '',
-    `Auftrag: ${mission(tickets, gates.length > 0)}`,
-    ...(input.base ? [`Alle Pfade sind relativ zum Projektstamm \`${input.base.name}/\`; gewählter Ordner: \`${input.base.chosen}/\`. Liegt dein Arbeitsordner dort, liegt der Projektstamm darüber.`] : []),
-    ...(input.reference ? ['Der Ticketstand steht unten; die Ticketdatei nicht als Ganzes lesen.'] : []),
-    ...(omitted.length ? ['', 'Ausgelassen:', ...omitted.map(item => `- ${item.path}: ${item.reason}`)] : []),
-    ...(missing.length ? ['', 'Fehlend/unbekannt:', ...missing.map(item => `- ${item}`)] : []), ''].join('\n');
+  const header = [L('# Kontextpaket', '# Context package'), '',
+    L(`Auftrag: ${mission(tickets, gates.length > 0)}`, `Task: ${mission(tickets, gates.length > 0)}`),
+    ...(input.base ? [L(`Alle Pfade sind relativ zum Projektstamm \`${input.base.name}/\`; gewählter Ordner: \`${input.base.chosen}/\`. Liegt dein Arbeitsordner dort, liegt der Projektstamm darüber.`, `All paths are relative to the project root \`${input.base.name}/\`; chosen folder: \`${input.base.chosen}/\`. If your working folder is there, the project root is above it.`)] : []),
+    ...(input.reference ? [L('Der Ticketstand steht unten; die Ticketdatei nicht als Ganzes lesen.', 'The ticket state is below; do not read the ticket file as a whole.')] : []),
+    ...(omitted.length ? ['', L('Ausgelassen:', 'Omitted:'), ...omitted.map(item => `- ${item.path}: ${item.reason}`)] : []),
+    ...(missing.length ? ['', L('Fehlend/unbekannt:', 'Missing/unknown:'), ...missing.map(item => `- ${item}`)] : []), ''].join('\n');
   const text = [header, ...sections].join('\n');
-  if (text.length > budget) warnings.push(`Budget von ${budget} Zeichen überschritten (${text.length}); Pflichtinhalte werden nie gekürzt.`);
+  if (text.length > budget) warnings.push(L(`Budget von ${budget} Zeichen überschritten (${text.length}); Pflichtinhalte werden nie gekürzt.`, `Budget of ${budget} characters exceeded (${text.length}); required content is never shortened.`));
   const usage = { budget, mandatory: shares.mandatory, optional: shares.optional, duplicates, droppedForBudget: shares.dropped, overflow: Math.max(0, text.length - budget) };
   return { text, included, omitted, missing, warnings, usage, measurement: { ...measure([text]), files: included.length }, baseline: measure([...Object.values(documents), input.ticket.body]), sourcePaths };
 }
@@ -274,21 +275,21 @@ export function shareSections(body: string): { readonly text: string; readonly s
   if (tickets.length < 2 || !common.length) return { text: body, shared: 0 };
   const rest = parsed.map(sections => [sections[0], ...sections.slice(1).filter(section => !common.includes(key(section)))].join('').trimEnd());
   return { shared: common.length * (tickets.length - 1),
-    text: [...rest, `### Für jedes dieser Tickets gleich (je Ticket einzeln erfüllen und nachweisen)\n\n${common.map(section => section.replace(/^### /, '#### ')).join('\n\n')}`].join('\n\n') };
+    text: [...rest, L(`### Für jedes dieser Tickets gleich (je Ticket einzeln erfüllen und nachweisen)\n\n${common.map(section => section.replace(/^### /, '#### ')).join('\n\n')}`, `### The same for each of these tickets (fulfil and prove per ticket)\n\n${common.map(section => section.replace(/^### /, '#### ')).join('\n\n')}`)].join('\n\n') };
 }
 
 export function describeContext(value: ContextPackage): readonly string[] {
   const { usage } = value;
-  const part = (item: Share) => `${item.files} Dateien, ${item.characters} Zeichen`;
-  if (!usage.mandatory.files && !usage.optional.files) return [`Paket: ${describeMeasurement(value.measurement)}`,
-    `${value.included.length} Projektdokumente werden als Lesehinweis genannt, nicht kopiert.`,
-    'Tatsächlicher Tokenverbrauch: unbekannt (wird nicht gemessen).'];
-  return [`Paket: ${describeMeasurement(value.measurement)}`,
-    `Pflichtregeln (nie gekürzt): ${part(usage.mandatory)}`,
-    `Optionale Quellen: ${part(usage.optional)}`,
-    `Doppelte Inhalte übersprungen: ${usage.duplicates}`,
-    `Wegen Budget ausgelassen: ${part(usage.droppedForBudget)}`,
-    `Budget: ${usage.budget} Zeichen, ${usage.overflow ? `überschritten um ${usage.overflow}` : 'eingehalten'}`,
-    'Tatsächlicher Tokenverbrauch: unbekannt (wird nicht gemessen).',
-    `Zum Vergleich alle Dokumente: ${describeMeasurement(value.baseline)} – keine nachgewiesene Einsparung.`];
+  const part = (item: Share) => L(`${item.files} Dateien, ${item.characters} Zeichen`, `${item.files} files, ${item.characters} characters`);
+  if (!usage.mandatory.files && !usage.optional.files) return [L(`Paket: ${describeMeasurement(value.measurement)}`, `Package: ${describeMeasurement(value.measurement)}`),
+    L(`${value.included.length} Projektdokumente werden als Lesehinweis genannt, nicht kopiert.`, `${value.included.length} project documents are named for reading, not copied.`),
+    L('Tatsächlicher Tokenverbrauch: unbekannt (wird nicht gemessen).', 'Actual token usage: unknown (not measured).')];
+  return [L(`Paket: ${describeMeasurement(value.measurement)}`, `Package: ${describeMeasurement(value.measurement)}`),
+    L(`Pflichtregeln (nie gekürzt): ${part(usage.mandatory)}`, `Required rules (never shortened): ${part(usage.mandatory)}`),
+    L(`Optionale Quellen: ${part(usage.optional)}`, `Optional sources: ${part(usage.optional)}`),
+    L(`Doppelte Inhalte übersprungen: ${usage.duplicates}`, `Duplicate content skipped: ${usage.duplicates}`),
+    L(`Wegen Budget ausgelassen: ${part(usage.droppedForBudget)}`, `Omitted because of the budget: ${part(usage.droppedForBudget)}`),
+    L(`Budget: ${usage.budget} Zeichen, ${usage.overflow ? `überschritten um ${usage.overflow}` : 'eingehalten'}`, `Budget: ${usage.budget} characters, ${usage.overflow ? `exceeded by ${usage.overflow}` : 'kept'}`),
+    L('Tatsächlicher Tokenverbrauch: unbekannt (wird nicht gemessen).', 'Actual token usage: unknown (not measured).'),
+    L(`Zum Vergleich alle Dokumente: ${describeMeasurement(value.baseline)} – keine nachgewiesene Einsparung.`, `All documents for comparison: ${describeMeasurement(value.baseline)} – no proven saving.`)];
 }

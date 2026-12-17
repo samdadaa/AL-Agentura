@@ -1,3 +1,4 @@
+import { language } from '../locale';
 /** Internal ticket model. It only exists in memory: the Markdown ticket file stays the single source of truth. */
 export const TICKET_SCHEMA_VERSION = 1;
 export const STATUSES = ['open', 'in-progress', 'blocked', 'in-review', 'done'] as const;
@@ -35,7 +36,13 @@ export interface Conventions {
   readonly date: 'de' | 'iso';
   readonly separator: '—' | '–' | '-' | ':';
 }
-export const DEFAULT_CONVENTIONS: Conventions = { language: 'de', status: 'en', priority: 'en', date: 'de', separator: '—' };
+/** A file without tickets yet is started in the VS Code language; an existing file keeps its own. */
+export const DEFAULT_CONVENTIONS: Conventions = {
+  get language() { return language(); },
+  status: 'en', priority: 'en',
+  get date() { return language() === 'en' ? 'iso' as const : 'de' as const; },
+  separator: '—'
+};
 
 export const STATUS_LABELS: Readonly<Record<'de' | 'en', Readonly<Record<Status, string>>>> = {
   en: { open: 'Open', 'in-progress': 'In Progress', blocked: 'Blocked', 'in-review': 'In Review', done: 'Done' },

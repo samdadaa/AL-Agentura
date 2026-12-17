@@ -8,6 +8,7 @@ import { parseClientMessage } from '../../core/ui/protocol';
 import { Logger } from '../../logging/logger';
 import { readProjectText } from '../../workspace/readText';
 import { loadShell, webviewOptions } from './panel';
+import { L } from '../../core/locale';
 
 export const HOME_VIEW = 'alAgentura.home';
 
@@ -65,7 +66,7 @@ export class HomeView implements vscode.WebviewViewProvider, vscode.Disposable {
     if (!this.page) return;
     const event = parseClientMessage(raw, this.page, this.session);
     const command = event?.type === 'action' ? HOME_COMMANDS[event.id] : undefined;
-    if (command) void Promise.resolve(vscode.commands.executeCommand(command)).then(undefined, () => this.logger.error('Befehl aus der Übersicht fehlgeschlagen.'));
+    if (command) void Promise.resolve(vscode.commands.executeCommand(command)).then(undefined, () => this.logger.error(L('Befehl aus der Übersicht fehlgeschlagen.', 'A command from the overview failed.')));
   }
 
   /** Debounced: file events arrive in bursts. */
@@ -77,7 +78,7 @@ export class HomeView implements vscode.WebviewViewProvider, vscode.Disposable {
   async refresh(): Promise<void> {
     if (!this.view) return;
     try { this.page = homePage(await homeStatus()); await this.view.webview.postMessage({ type: 'page', page: this.page }); }
-    catch { this.logger.error('Übersicht konnte nicht aktualisiert werden.'); }
+    catch { this.logger.error(L('Übersicht konnte nicht aktualisiert werden.', 'The overview could not be updated.')); }
   }
 
   get current(): Page | undefined { return this.page; }

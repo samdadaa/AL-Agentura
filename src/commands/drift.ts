@@ -5,6 +5,7 @@ import { AL_STANDARD_PATH } from '../core/guidelines';
 import { DocumentUpdate, planDocumentUpdates } from '../core/context/update';
 import { BundledTemplates, loadBundledTemplates } from '../templates/bundled';
 import { readProjectText } from '../workspace/readText';
+import { L } from '../core/locale';
 
 /** Desired documentation of this project; only the rule files when there is no specification. */
 export async function documentUpdates(root: vscode.Uri, bundle: BundledTemplates): Promise<readonly DocumentUpdate[] | undefined> {
@@ -38,8 +39,8 @@ export function watchDrift(extensionUri: vscode.Uri): vscode.Disposable {
     const updates = await documentUpdates(folders[0].uri, await (bundle ||= loadBundledTemplates(extensionUri)));
     const open = updates?.filter(update => update.state === 'stale' || update.action === 'append' || update.state === 'missing').length ?? 0;
     if (!open) { item.hide(); return; }
-    item.text = `$(warning) AL-Kontext: ${open} veraltet`;
-    item.tooltip = 'Erzeugte Agent-Dokumentation passt nicht mehr zum Projektstand. Klicken zum Prüfen.';
+    item.text = L(`$(warning) AL-Kontext: ${open} veraltet`, `$(warning) AL context: ${open} outdated`);
+    item.tooltip = L('Erzeugte Agent-Dokumentation passt nicht mehr zum Projektstand. Klicken zum Prüfen.', 'Generated agent documentation no longer matches the project. Click to check.');
     item.show();
   };
   const schedule = () => {

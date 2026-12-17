@@ -7,6 +7,7 @@ import { pathKey, validateRelativePath } from '../templateValidation';
 import { addInBase, ArchitectureTemplates, composeArchitecture, GENERATED_MARKER, marked } from './generate';
 import { joinPath, mainApp, moduleFolder } from './planner';
 import { ArchitectureSpec, Feature, FEATURE_LABELS, slug, SPEC_FILE, validateSpec } from './spec';
+import { L } from '../locale';
 
 export interface Upgrade {
   readonly features: readonly Feature[];
@@ -34,11 +35,11 @@ export function observedSpec(name: string, index: ProjectIndex): ArchitectureSpe
     : [];
   return validateSpec({ schemaVersion: 1, name: safeName(name), ...(apps.length ? { apps } : {}),
     ...(index.addIns.length ? { features: ['controladdin'] } : {}),
-    unknowns: ['Aus Bestand abgeleitet: Fachlogik, Modulgrenzen und Abhängigkeiten sind offen.'] });
+    unknowns: [L('Aus Bestand abgeleitet: Fachlogik, Modulgrenzen und Abhängigkeiten sind offen.', 'Derived from the existing project: business logic, module boundaries and dependencies are open.')] });
 }
 export function safeName(value: string): string {
   const cleaned = value.normalize('NFC').replace(/[^\p{L}\p{N}\p{M} ._-]/gu, ' ').replace(/\s+/g, ' ').trim().replace(/^[^\p{L}\p{N}]+/u, '').slice(0, 64).replace(/[. ]+$/, '');
-  return cleaned || 'Projekt';
+  return cleaned || L('Projekt', 'Project');
 }
 
 /** Adds capabilities and modules; removals are reported, never executed. */
@@ -66,7 +67,7 @@ export function planUpgrade(context: ProjectContext, current: ArchitectureSpec, 
   const layout = composeArchitecture(spec, templates, gitignore);
   const openIssues: string[] = [];
   if (upgrade.features.includes('test-app') && !spec.features.includes('test-app'))
-    openIssues.push('Test-App: Die App liegt im Projektstamm; eine verschachtelte Test-App wird nicht angelegt. Struktur bewusst festlegen.');
+    openIssues.push(L('Test-App: Die App liegt im Projektstamm; eine verschachtelte Test-App wird nicht angelegt. Struktur bewusst festlegen.', 'Test app: the app lies in the project root; no nested test app is created. Decide the structure deliberately.'));
   const desired = new Map<string, { kind: 'file' | 'directory'; content?: string }>();
   const addFile = (path: string, content: string) => {
     validateRelativePath(path);
@@ -81,7 +82,7 @@ export function planUpgrade(context: ProjectContext, current: ArchitectureSpec, 
     if (upgrade.hasAddIn && (file.path.startsWith(starter) || file.path.startsWith('harness/ui/') || file.path === 'docs/engineering/CONTROLADDIN_BRIDGE.md')) continue;
     if (/\.al$/i.test(file.path)) {
       addFile(`${file.path}.template`, file.content);
-      openIssues.push(`${file.path}.template: nach Prüfung in eine .al-Datei umbenennen (IDs und Pfade prüfen).`);
+      openIssues.push(L(`${file.path}.template: nach Prüfung in eine .al-Datei umbenennen (IDs und Pfade prüfen).`, `${file.path}.template: after review rename to a .al file (check IDs and paths).`));
       continue;
     }
     let content = file.content;
@@ -101,9 +102,9 @@ export function planUpgrade(context: ProjectContext, current: ArchitectureSpec, 
   for (const adapter of ADAPTERS) if (upgrade.adapters.includes(adapter.id)) addFile(adapter.path, adapter.content);
   const agents = existingContent['AGENTS.md'];
   if (agents !== undefined && spec.features.includes('controladdin') && !agents.includes('CONTROLADDIN_STANDARD')) {
-    addFile('docs/al-agentura/AGENTS_ERGAENZUNG.md', marked('# Ergänzung für AGENTS.md\n\nBitte in die vorhandene AGENTS.md übernehmen:\n\n' +
-      '> Vor UI- oder Bridge-Arbeiten ist `docs/engineering/CONTROLADDIN_STANDARD.md` verpflichtend zu lesen.\n'));
-    openIssues.push('Vorhandene AGENTS.md bleibt unverändert; Verweis auf den ControlAddIn-Standard selbst übernehmen.');
+    addFile('docs/al-agentura/AGENTS_ERGAENZUNG.md', marked(L('# Ergänzung für AGENTS.md\n\nBitte in die vorhandene AGENTS.md übernehmen:\n\n', '# Addition for AGENTS.md\n\nPlease add to the existing AGENTS.md:\n\n') +
+      L('> Vor UI- oder Bridge-Arbeiten ist `docs/engineering/CONTROLADDIN_STANDARD.md` verpflichtend zu lesen.\n', '> Reading `docs/engineering/CONTROLADDIN_STANDARD.md` is required before UI or bridge work.\n')));
+    openIssues.push(L('Vorhandene AGENTS.md bleibt unverändert; Verweis auf den ControlAddIn-Standard selbst übernehmen.', 'The existing AGENTS.md stays unchanged; add the reference to the ControlAddIn standard yourself.'));
   }
   // A module folder that already has content needs no placeholder.
   for (const [path] of desired) {
@@ -114,13 +115,13 @@ export function planUpgrade(context: ProjectContext, current: ArchitectureSpec, 
   const operations = classifyDesired(desired as DesiredEntries, context);
   const suggestions = operations.filter(item => item.action === 'skip' && item.kind === 'file' && existingContent[item.relativePath] !== undefined &&
     item.content !== undefined && existingContent[item.relativePath] !== item.content).map(item => ({ path: item.relativePath, content: item.content! }));
-  if (suggestions.some(item => item.path === '.gitignore') && spec.features.includes('harness')) openIssues.push('.gitignore: harness/evidence/ selbst ergänzen.');
-  if (suggestions.some(item => item.path === SPEC_FILE)) openIssues.push(`${SPEC_FILE} bleibt unverändert; neue Fähigkeiten über den Vergleich übernehmen.`);
-  for (const feature of removed) openIssues.push(`Abgewählt: ${FEATURE_LABELS[feature]} – vorhandene Dateien werden nicht gelöscht.`);
+  if (suggestions.some(item => item.path === '.gitignore') && spec.features.includes('harness')) openIssues.push(L('.gitignore: harness/evidence/ selbst ergänzen.', '.gitignore: add harness/evidence/ yourself.'));
+  if (suggestions.some(item => item.path === SPEC_FILE)) openIssues.push(L(`${SPEC_FILE} bleibt unverändert; neue Fähigkeiten über den Vergleich übernehmen.`, `${SPEC_FILE} stays unchanged; take over new capabilities via the comparison.`));
+  for (const feature of removed) openIssues.push(L(`Abgewählt: ${FEATURE_LABELS[feature]} – vorhandene Dateien werden nicht gelöscht.`, `Deselected: ${FEATURE_LABELS[feature]} – existing files are not deleted.`));
   return {
     profileId: 'upgrade', manifests: [{ id: 'architecture', version: templates.version }], operations, suggestions,
     snapshot: JSON.stringify({ entries: stableEntries(context.existingEntries), contents: existingContent }),
     options: { structure: 'preserve', modules: [], selectedModules: [] },
-    openIssues: [...context.issues.map(issue => issue.message), ...openIssues, 'Vorhandene Dateien werden nicht zusammengeführt oder überschrieben.']
+    openIssues: [...context.issues.map(issue => issue.message), ...openIssues, L('Vorhandene Dateien werden nicht zusammengeführt oder überschrieben.', 'Existing files are not merged or overwritten.')]
   };
 }

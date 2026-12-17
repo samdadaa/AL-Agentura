@@ -31,6 +31,7 @@ import { readProjectText } from '../workspace/readText';
 import { activeTicketFile } from '../workspace/ticketProject';
 import { resolveWorkspaceRoot } from '../workspace/resolveWorkspace';
 import { runCommand } from './runCommand';
+import { L } from '../core/locale';
 
 export const CONTEXT_COMMAND = 'alAgentura.createContextPackage';
 export const DRIFT_COMMAND = 'alAgentura.checkContextDrift';
@@ -90,7 +91,7 @@ async function load(extensionUri: vscode.Uri): Promise<{ root: vscode.Uri; bundl
   const root = await resolveWorkspaceRoot();
   if (!root) return undefined;
   const bundle = await loadBundledTemplates(extensionUri);
-  const project = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'AL Agentura: Projekt wird gelesen', cancellable: true },
+  const project = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: L('AL Agentura: Projekt wird gelesen', 'AL Agentura: Reading the project'), cancellable: true },
     (_progress, token) => indexProject(root, bundle, token));
   return { root, bundle, project };
 }
@@ -162,7 +163,7 @@ async function makePackage(scoped: Scoped, opened: vscode.Uri, ticket: Ticket, m
   const entries = relevantObjects(`${subject}\n${standardObjects(subject).join('\n')}`, project.index.objects);
   const { apps, key } = appsOf(root, project);
   const symbols = async () => (await ambiguousSymbols(apps)
-    ? { objects: [], unavailable: 'im Fenster sind weitere AL-Projekte offen; die Symbole lassen sich nicht sicher zuordnen' }
+    ? { objects: [], unavailable: L('im Fenster sind weitere AL-Projekte offen; die Symbole lassen sich nicht sicher zuordnen', 'other AL projects are open in this window; the symbols cannot be assigned reliably') }
     : confirmStandardObjects(apps, key, standardObjects(subject), dependencyNames(ticket.body)));
   const [related, confirmed] = await Promise.all([relatedFiles(root, entries), symbols()]);
   const files = new Set([...project.index.objects.map(object => object.file), ...project.index.modules.flatMap(module => module.files), ...project.index.tests]);
@@ -261,14 +262,14 @@ export function registerContextCommand(extensionUri: vscode.Uri, state: vscode.M
     const bundle = await loadBundledTemplates(extensionUri);
     const file = await activeTicketFile(root, state);
     const tickets = parseTickets(await readProjectText(root, file, 4 * 1024 * 1024) ?? '');
-    if (!tickets.length) { void vscode.window.showWarningMessage(`AL Agentura: Keine Tickets (## Überschriften) in ${file}.`); return; }
-    const { root: projectRoot, project } = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'AL Agentura: Projekt wird gelesen', cancellable: true },
+    if (!tickets.length) { void vscode.window.showWarningMessage(L(`AL Agentura: Keine Tickets (## Überschriften) in ${file}.`, `AL Agentura: No tickets (## headings) in ${file}.`)); return; }
+    const { root: projectRoot, project } = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: L('AL Agentura: Projekt wird gelesen', 'AL Agentura: Reading the project'), cancellable: true },
       (_progress, token) => gather(bundle, root, file, token));
     const available = project.spec?.modules.map(module => ({ label: module.name, id: module.id })) ?? project.index.modules.map(module => ({ label: module.name, id: module.name }));
     const { apps, key } = appsOf(projectRoot, project);
     warmSymbols(apps, key);
     cockpit.open(context => new ContextFlow(context, { root, bundle, project, tickets, file, state, logger, available }));
-  }, 'Kontextpaket'));
+  }, L('Kontextpaket', 'Context package')));
 }
 
 /** Drift view: the check, the selection of documents to refresh, and read-only comparisons. */
@@ -289,7 +290,7 @@ class DriftFlow implements Flow {
       const found = (value.ticketIds ?? [value.ticket]).map(id => tickets.find(item => item.id === id));
       const body = found.length === 1 ? found[0]?.body : combineTickets(found.filter((item): item is Ticket => item !== undefined)).body;
       packages.push(found.some(item => !item) || fingerprintFor(scoped.project, scoped.documents, body ?? '', value.modules) !== value.fingerprint
-        ? `${value.ticket}: veraltet – neu erzeugen` : `${value.ticket}: aktuell`);
+        ? L(`${value.ticket}: veraltet – neu erzeugen`, `${value.ticket}: outdated – generate again`) : L(`${value.ticket}: aktuell`, `${value.ticket}: up to date`));
     }
     const updates = await documentUpdates(root, bundle);
     this.updates = updates ?? [];
@@ -299,7 +300,7 @@ class DriftFlow implements Flow {
   }
 
   render(): Page {
-    return this.data ? driftPage(this.data) : { id: 'drift', title: 'Kontextstand', icon: 'refresh', blocks: [], actions: [], busy: 'Dokumentation wird geprüft …' };
+    return this.data ? driftPage(this.data) : { id: 'drift', title: L('Kontextstand', 'Context state'), icon: 'refresh', blocks: [], actions: [], busy: L('Dokumentation wird geprüft …', 'Checking documentation …') };
   }
 
   /** Loads and shows the result; the panel is already open with a progress text. */
@@ -319,9 +320,9 @@ class DriftFlow implements Flow {
       const picked = this.updates.filter(item => writable(item) && this.data!.selected.includes(item.path));
       if (!picked.length) return;
       const result = await applyDocumentUpdates(this.env.root, picked, new Date().toISOString());
-      this.env.logger.info(`Dokumentation: ${result.written.length} geändert, ${result.skipped.length} übersprungen.`);
-      await this.load(`${result.written.length} Datei(en) geändert${result.written.length ? `, protokolliert in ${UPDATE_LOG}` : ''}.` +
-        (result.skipped.length ? ` Übersprungen: ${result.skipped.map(item => `${item.path} (${item.reason})`).join(', ')}` : ''));
+      this.env.logger.info(L(`Dokumentation: ${result.written.length} geändert, ${result.skipped.length} übersprungen.`, `Documentation: ${result.written.length} changed, ${result.skipped.length} skipped.`));
+      await this.load(L(`${result.written.length} Datei(en) geändert${result.written.length ? `, protokolliert in ${UPDATE_LOG}` : ''}.`, `${result.written.length} file(s) changed${result.written.length ? `, logged in ${UPDATE_LOG}` : ''}.`) +
+        (result.skipped.length ? L(` Übersprungen: ${result.skipped.map(item => `${item.path} (${item.reason})`).join(', ')}`, ` Skipped: ${result.skipped.map(item => `${item.path} (${item.reason})`).join(', ')}`) : ''));
     }
   }
 }
@@ -331,7 +332,7 @@ export function registerDriftCommand(extensionUri: vscode.Uri, state: vscode.Mem
     const loaded = await load(extensionUri);
     if (!loaded) return;
     await openDrift(cockpit, { ...loaded, state, logger });
-  }, 'Kontextprüfung'));
+  }, L('Kontextprüfung', 'Context check')));
 }
 
 /** Shared with "Projekt verbessern": after the specification changed, the documents follow here. */
