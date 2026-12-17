@@ -36,6 +36,7 @@ h3 { font-size: 1em; margin: 12px 0 6px; }
 .text.t-ok, .text.t-warn, .text.t-error, .text.t-info, .text.t-muted { color: var(--tone); }
 .callout { border: 1px solid var(--tone, var(--vscode-panel-border)); border-radius: var(--radius); padding: 10px 12px; background: var(--vscode-textBlockQuote-background, transparent); }
 .callout strong { display: block; margin-bottom: 2px; color: var(--tone); }
+.callout .btn { margin-top: 8px; }
 .chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .chip, .badge { display: inline-block; border-radius: 10px; padding: 1px 9px; font-size: .88em; border: 1px solid var(--tone, var(--vscode-panel-border)); color: var(--tone, var(--vscode-foreground)); white-space: nowrap; }
 .set { border: 1px solid var(--vscode-panel-border, rgba(128,128,128,.3)); border-radius: var(--radius); padding: 10px 12px 12px; margin: 0; min-width: 0; }
@@ -97,6 +98,18 @@ textarea { resize: vertical; min-height: 2.6em; overflow-wrap: anywhere; }
 .field.compact { align-content: start; }
 .field select { font: inherit; color: var(--vscode-dropdown-foreground); background: var(--vscode-dropdown-background); border: 1px solid var(--vscode-dropdown-border, var(--vscode-panel-border, transparent)); border-radius: 4px; padding: 4px 6px; width: 100%; max-width: 320px; }
 .field select:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+.main.fill { display: flex; flex-direction: column; height: 100vh; padding-bottom: 0; }
+.main.fill > * { flex: none; }
+.main.fill > .scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; display: block; margin-top: var(--gap); }
+.main.fill .tlist-head { position: sticky; top: 0; z-index: 1; background: var(--vscode-editor-background); }
+.main.fill > .actions.sticky { margin-top: 0; }
+/* Too low for a list of its own: the page scrolls as a whole again. */
+@media (max-height: 640px) {
+  .main.fill { display: block; height: auto; }
+  .main.fill > .scroll { overflow: visible; }
+  .main.fill > .actions.sticky { margin-top: 12px; }
+}
+.callout.t-ok { background: color-mix(in srgb, var(--tone) 16%, transparent); }
 .actions.sticky { position: sticky; bottom: 0; background: var(--vscode-editor-background); padding-bottom: 12px; margin-top: 12px; }
 .items { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--vscode-panel-border, rgba(128,128,128,.25)); }
 .item { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--vscode-panel-border, rgba(128,128,128,.25)); }

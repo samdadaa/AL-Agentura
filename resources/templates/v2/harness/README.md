@@ -15,7 +15,7 @@ Exitcodes: 0 alle Pflichtgates bestanden · 1 fehlgeschlagen · 2 blockiert/unvo
 Befehle laufen ohne Shell; erlaubt sind nur Programme aus `allowedExecutables`. `${env:NAME}` in Argumenten wird aus der Umgebung gelesen. Es gibt keine automatischen Korrekturen, Installationen oder Deployments.
 
 ## Anwendbarkeit (`--since <Commit>`)
-Gates mit `appliesTo` (Pfadmuster, optional Muster im AL-Inhalt) sind `not_applicable`, wenn seit dem Commit keine passende Datei geändert wurde; uncommittete und neue Dateien zählen mit. Ohne `--since`, ohne Git, ohne Änderungen oder nach einer Änderung der Gate-Konfiguration gilt jedes Gate. `not_applicable` ist kein `pass`; `skipped` heißt weder bestanden noch nicht anwendbar. Um ein Gate immer zu verlangen, `appliesTo` entfernen.
+Gates mit `appliesTo` (Pfadmuster, optional Muster im AL-Inhalt, alte oder neue Fassung) sind `not_applicable`, wenn seit dem Commit keine passende Datei geändert wurde; uncommittete und neue Dateien zählen mit. Ohne `--since`, ohne Git, ohne Änderungen oder nach einer Änderung der Gate-Konfiguration gilt jedes Gate. `not_applicable` ist kein `pass`; `skipped` heißt weder bestanden noch nicht anwendbar. Um ein Gate immer zu verlangen, `appliesTo` entfernen.
 
 ## Was ein „pass“ belegt
 | Art | Belegt | Belegt nicht |

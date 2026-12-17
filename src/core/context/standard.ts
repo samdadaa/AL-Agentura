@@ -1,46 +1,64 @@
-/** What the symbols of the running AL language service say about a Base Application object. Pure. */
+/** What the symbols of the Microsoft AL extension say about a Base Application object. Pure. */
 export interface StandardObject {
   readonly name: string;
-  readonly kind: 'table' | 'page';
-  readonly id: number;
+  readonly kind: 'table' | 'page' | 'codeunit';
 }
+/** A name to look up; `from` is the wording of the ticket when it named it itself. */
+export interface Wanted { readonly name: string; readonly kinds: readonly StandardObject['kind'][]; readonly from?: string }
 export interface ConfirmedObject extends StandardObject {
   /** Signatures of publishers that connect this object with another one the ticket names. */
   readonly events: readonly string[];
+  readonly from?: string;
+}
+export interface Confirmation {
+  readonly objects: readonly ConfirmedObject[];
+  /** Why guessed objects could not be checked. */
+  readonly unavailable?: string;
 }
 
-/** Object numbers of the Base Application. A wrong one fails the header check and confirms nothing. */
-const IDS: Readonly<Record<string, readonly [StandardObject['kind'], number]>> = {
-  'Item': ['table', 27], 'Item Card': ['page', 30], 'Item Ledger Entry': ['table', 32], 'Sales Header': ['table', 36], 'Sales Line': ['table', 37],
-  'Sales Order': ['page', 42], 'Purchase Header': ['table', 38], 'Purchase Line': ['table', 39], 'Customer': ['table', 18], 'Customer Card': ['page', 21],
-  'Vendor': ['table', 23], 'Vendor Card': ['page', 26], 'G/L Account': ['table', 15], 'Gen. Journal Line': ['table', 81], 'Location': ['table', 14],
-  'Bank Account': ['table', 270], 'Fixed Asset': ['table', 5600]
-};
-export const standardObject = (name: string): StandardObject | undefined => (IDS[name] ? { name, kind: IDS[name][0], id: IDS[name][1] } : undefined);
+export const BASE_APPLICATION = '437dbf0e-84ff-417a-965d-ed2bb9650972';
+const PAGES = new Set(['Item Card', 'Customer Card', 'Vendor Card', 'Sales Order']);
+export const standardObject = (name: string): Wanted => ({ name, kinds: [PAGES.has(name) ? 'page' : 'table'] });
+/** A dependency of the ticket as a symbol to look up: a trailing "Codeunit", "Table" or "Page" says the kind. */
+export function namedObject(from: string): Wanted {
+  const match = /^(.*?)\s+(codeunit|table|page)$/i.exec(from);
+  return match ? { name: match[1], kinds: [match[2].toLowerCase() as StandardObject['kind']], from } : { name: from, kinds: ['table', 'codeunit', 'page'], from };
+}
+/** "Dimension Management" is the object DimensionManagement; "Sales Line Archive" is not Sales Line. */
+export const plain = (name: string) => name.replace(/[\s\-_.]/g, '').toLowerCase();
 
-/** The first object header must be exactly the expected kind, number and name. */
-export function headerMatches(source: string, object: StandardObject): boolean {
-  const header = /^[ \t]*(table|page)[ \t]+(\d+)[ \t]+("[^"\r\n]+"|\w+)/im.exec(source);
-  return !!header && header[1].toLowerCase() === object.kind && Number(header[2]) === object.id && header[3].replace(/"/g, '') === object.name;
+export interface SymbolHit { readonly id: string; readonly name: string; readonly kind: string; readonly signature: string }
+/** The answer of `al_symbolsearch`. Anything unexpected is `undefined`, never a guess. */
+export function symbolHits(answer: string): readonly SymbolHit[] | undefined {
+  try {
+    const value = JSON.parse(answer) as { success?: unknown; result?: { symbols?: unknown } };
+    const symbols = value?.success === true ? value.result?.symbols : undefined;
+    if (!Array.isArray(symbols)) return undefined;
+    const text = (item: unknown) => typeof item === 'string';
+    return symbols.every(item => { const hit = item as SymbolHit | null; return !!hit && text(hit.id) && text(hit.name) && text(hit.kind); })
+      ? (symbols as SymbolHit[]).map(item => ({ id: item.id, name: item.name, kind: item.kind, signature: typeof item.signature === 'string' ? item.signature : '' }))
+      : undefined;
+  } catch { return undefined; }
 }
 
-export interface Publisher { readonly name: string; readonly signature: string }
-export function publishers(source: string): readonly Publisher[] {
-  const pattern = /\[(?:Integration|Business)Event[^\]]*\]\s*(?:\[[^\]]*\]\s*)*(?:(?:local|internal|protected)\s+)?procedure\s+(\w+)\s*\(([^)]*)\)/gi;
-  return [...source.matchAll(pattern)].map(match => ({ name: match[1], signature: `${match[1]}(${match[2].replace(/\s+/g, ' ').trim()})` }));
-}
+/** Exactly this object of the Base Application, not a namesake of another app. */
+export const isBaseObject = (hit: SymbolHit, wanted: Wanted): boolean => plain(hit.name) === plain(wanted.name) &&
+  wanted.kinds.some(kind => kind === hit.kind.toLowerCase()) && hit.id.includes(`:${BASE_APPLICATION}:`);
 
 /**
  * Only the obvious links: values of another named object being assigned, copied or transferred here.
- * Anything less specific is left for the agent to look up, so that hundreds of events are not listed.
+ * Publishers are recognised by the AL naming convention (`local procedure On…`); anything less specific
+ * is left for the agent to look up, so that hundreds of events are not listed.
  */
-export function linkingEvents(found: readonly Publisher[], others: readonly string[], limit = 3): readonly string[] {
+export function linkingEvents(found: readonly SymbolHit[], others: readonly string[], limit = 3): readonly string[] {
   const rank = (name: string) => Math.max(0, ...others.map(other => {
     const key = other.replace(/[^A-Za-z]/g, '');
     if (new RegExp(`^OnAfter(Assign${key}Values|CopyFrom${key})$`, 'i').test(name)) return 2;
     // A short suffix only (…UOM): longer names describe a special case, not the link itself.
     return new RegExp(`^OnAfter(Assign|Copy|Transfer(From)?)${key}[A-Za-z]{0,3}$`, 'i').test(name) ? 1 : 0;
   }));
-  return found.map(item => ({ item, value: rank(item.name) })).filter(entry => entry.value > 0)
-    .sort((a, b) => b.value - a.value || a.item.name.length - b.item.name.length).slice(0, limit).map(entry => entry.item.signature);
+  const signatures = found.filter(hit => /^local procedure On/.test(hit.signature))
+    .map(hit => ({ name: hit.name, value: rank(hit.name), signature: hit.signature.replace(/^local procedure /, '') }))
+    .filter(entry => entry.value > 0).sort((a, b) => b.value - a.value || a.name.length - b.name.length);
+  return [...new Set(signatures.map(entry => entry.signature))].slice(0, limit);
 }

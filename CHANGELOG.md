@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Ticketverwaltung: Kopf, Filter und Knöpfe bleiben stehen, nur die Liste scrollt. Nach dem Anlegen oder Speichern springt das Formular nach oben; die Erfolgsmeldung ist eine grüne Box.
+- Mehrere Apps: Kontextpaket findet gemeinsame Regeln und das Harness im übergeordneten Projekt, ohne fremde Apps oder Projekte einzubeziehen.
+- Auftragstext richtet sich nach dem Ticketstatus; frühere Prüfnachweise erweitern den Umfang nicht; genannte Abhängigkeiten werden berücksichtigt.
 - Kontextpaket: bestätigt betroffene Base-App-Objekte und verbindende Events über den laufenden AL-Sprachdienst; Unbestätigtes bleibt gekennzeichnet.
 - Much smaller context packages: the manual package names documents instead of embedding them; standard test and approval checklists no longer select rule topics; ticked items are summarised; untouched placeholder documents are left out; gates appear once.
 - German business terms name the likely Base Application objects; a blocked ticket and ticked items without matching code are pointed out.

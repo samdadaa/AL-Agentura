@@ -14,9 +14,9 @@ Der laufende AL-Sprachserver liefert Referenzen samt Subscribern in unter 0,1 s;
 
 ## Ergänzung 2026-12-17: Standardobjekte aus dem laufenden AL-Sprachdienst
 
-Das Kontextpaket prüft die aus den Ticketbegriffen abgeleiteten Base-App-Objekte über die `al-preview`-Ansicht der AL-Extension (nur Tabellen und Seiten mit bekannter Nummer). Bestätigt ist ein Objekt nur bei passendem Objektkopf; genannt werden höchstens drei Events, die es mit einem anderen Ticketobjekt verbinden. Alles andere bleibt als „nicht bestätigt“ gekennzeichnet. Es wird nichts gespeichert oder geschrieben, kein Prozess gestartet; im Speicher bleiben nur Event-Signaturen (30 Minuten).
+Das Kontextpaket prüft die aus den Ticketbegriffen abgeleiteten Base-App-Objekte mit dem Werkzeug `al_symbolsearch` der Microsoft-AL-Extension, aufgerufen über die dokumentierte VS-Code-API `vscode.lm.invokeTool` (nur lokale Symbole, `source: workspace`). Bestätigt ist ein Objekt nur bei exaktem Namen, Art und App-ID der Base Application; genannt werden höchstens drei Events (an `local procedure On…` erkannt). Alles andere bleibt mit Grund als „nicht bestätigt“ gekennzeichnet. Die Integration steckt vollständig in `analysis/standardObjects.ts`; fehlt das Werkzeug, ändert sich sein Format oder antwortet es nicht, entsteht das Paket ohne Bestätigung. Die frühere `al-preview`-Lösung (undokumentiert, Nummernliste) ist ersetzt.
 
-Grenzen: Die App muss in einem Workspace-Ordner mit `app.json` liegen; der erste Zugriff auf große Objekte dauert 10–36 s (Wartezeit im Paket höchstens 5 s); die Nummernliste ist bewusst klein; `al-preview` ist keine dokumentierte Schnittstelle der AL-Extension und kann sich ändern (dann: „nicht bestätigt“).
+Grenzen: Die App muss in einem Workspace-Ordner mit `app.json` liegen. Beim ersten Zugriff indiziert der Sprachdienst (gemessen rund 14 s); beim Öffnen der Ticketverwaltung oder des Kontextpakets wird das angestoßen, gewartet wird höchstens 8 s. `vscode.lm` gibt es nicht in VS Code 1.90; die aktuelle AL-Extension verlangt ohnehin 1.100. Cache: höchstens 40 Antworten, 10 Minuten, nur im Speicher; leere oder fehlerhafte Antworten werden nicht behalten.
 
 **Kein eigener MCP-Server:** Was das Paket braucht, liefern die VS-Code-Provider des ohnehin laufenden Sprachdienstes. Ein eigener Server brächte Tool-Definitionen in jede Anfrage, Einrichtung je Agent und einen weiteren Prozess, ohne nachgewiesenen Vorteil. Verworfen ebenso: persistenter Index und Workspace-Symbolsuche (findet `Item`/`Sales Line` nicht). Kein neuer Agenten-Benchmark ohne Freigabe.
 
@@ -43,3 +43,9 @@ Codex liest selbst nach: AGENTS.md, ganze Dokumente und große Teile von TODO.md
 
 ## Neu bewerten, wenn
 der Indexaufbau an einem echten Projekt spürbar wird (> 1 s), ein Agent die AL-Werkzeuge ohne eigenen Prozess nicht nutzen kann und ein Implementierungsvergleich einen Vorteil zeigt.
+
+## Ergänzung 2026-12-17: Geltungsbereich bei mehreren Apps
+
+Der gewählte Ordner bestimmt die Ticketliste und die App, nicht die Grenze der Regeln. `analysis/projectScope.ts` sucht höchstens vier Ebenen nach oben und nur dort, wo ein Zusammenhang belegt ist: `al-agentura.json` nennt den Ordner als App, gemeinsames Git-Repository oder geöffneter Workspace-Ordner. Eine Spezifikation, die den Ordner nicht nennt, begrenzt die Suche. Nachbarordner werden nie gelesen. Aus dem Projekt fließen nur die gewählte App, ihre Abhängigkeiten im Projekt und direkt abhängige Apps (Tests) ein. Pfade sind relativ zum Projektstamm, ohne absolute lokale Pfade.
+
+Die Symbolsuche der AL-Extension lässt sich nicht auf eine App beschränken. Sind weitere AL-Projekte im Fenster offen, wird nur bestätigt, wenn alle dieselbe `application`-Version haben und die gewählte App eigene Base-Application-Symbole besitzt.

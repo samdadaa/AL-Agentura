@@ -26,6 +26,7 @@ export function parseClientMessage(raw: unknown, page: Page, session: string): C
       if (block.kind === 'items' && block.items.some(item => item.open === id || item.actions.some(action => action.id === id))) found = true;
       if (block.kind === 'rows' && block.rows.some(row => row.open === id || (row.pick?.id === id && !row.pick.disabled))) found = true;
       if (block.kind === 'checks' && block.items.some(item => item.id === id && !item.disabled)) found = true;
+      if (block.kind === 'callout' && block.action?.id === id) found = true;
     });
     return found ? { type: 'action', id } : undefined;
   }

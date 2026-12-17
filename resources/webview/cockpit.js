@@ -110,7 +110,8 @@
         box.checked = item.checked;
         return el('li', 'd' + (item.depth || 0), el('label', 'check' + (item.checked ? ' done' : ''), [box, el('span', '', item.label)]), { 'data-key': 'x:' + item.id.slice(8) });
       }));
-      case 'callout': return el('div', 'callout' + tone(block.tone), [block.title ? el('strong', '', (TONE_MARK[block.tone] ? TONE_MARK[block.tone] + ' ' : '') + block.title) : null, el('p', '', block.text)], { role: block.tone === 'error' ? 'alert' : 'note' });
+      case 'callout': return el('div', 'callout' + tone(block.tone), [block.title ? el('strong', '', (TONE_MARK[block.tone] ? TONE_MARK[block.tone] + ' ' : '') + block.title) : null, el('p', '', block.text),
+        block.action ? el('button', 'btn small', block.action.label, { type: 'button', 'data-action': block.action.id }) : null], { role: block.tone === 'error' ? 'alert' : block.tone === 'ok' ? 'status' : 'note' });
       case 'chips': return el('ul', 'chips', block.chips.map(function (chip, index) { return el('li', 'chip' + tone(chip.tone), chip.text, { 'data-key': 'c:' + index }); }));
       case 'choice': if (block.compact) {
         var select = el('select', '', block.options.map(function (option) { var node = el('option', '', option.label, { value: option.id, disabled: option.disabled }); node.selected = !!option.selected; return node; }),
@@ -195,8 +196,11 @@
         return el('li', 's-' + step.state, button, { 'data-key': 'st:' + step.id });
       })), { 'aria-label': 'Schritte' });
     }
-    var main = el('main', 'main', [el('header', 'head', [model.icon ? icon(model.icon) : null, el('div', '', [el('h1', '', model.title), model.subtitle ? el('p', 'sub', model.subtitle) : null])]),
-      el('div', 'blocks', model.blocks.map(renderBlock)),
+    var fixed = model.scrollLast && model.blocks.length ? model.blocks.slice(0, -1) : model.blocks;
+    var scrolled = model.scrollLast && model.blocks.length ? model.blocks.slice(-1) : [];
+    var main = el('main', 'main' + (scrolled.length ? ' fill' : ''), [el('header', 'head', [model.icon ? icon(model.icon) : null, el('div', '', [el('h1', '', model.title), model.subtitle ? el('p', 'sub', model.subtitle) : null])]),
+      el('div', 'blocks', fixed.map(renderBlock)),
+      scrolled.length ? el('div', 'blocks scroll', scrolled.map(renderBlock), { 'data-key': 'scroll' }) : null,
       model.actions.length ? el('div', 'actions' + (model.stickyActions ? ' sticky' : ''), model.actions.map(function (action) {
         return el('button', 'btn' + (action.kind === 'primary' ? ' primary' : ''), [action.icon ? icon(action.icon) : null, action.label],
           { type: 'button', 'data-action': action.id, disabled: action.disabled, title: action.disabled && action.reason ? action.reason : undefined, 'data-key': 'a:' + action.id });
@@ -238,12 +242,23 @@
     area.style.height = (area.scrollHeight + 2) + 'px';
   }
   function growAll() { [].slice.call(app.querySelectorAll('textarea')).forEach(function (area) { if (area.offsetParent) grow(area); }); }
+  /** The message at the top of a page, e.g. "SGD-010 erstellt". */
+  function notice(model) {
+    var found = model ? model.blocks.filter(function (block) { return block.kind === 'callout'; })[0] : null;
+    return found ? found.title + '\n' + found.text : '';
+  }
   function show(model) {
+    // Another page starts at the top; so does a form that just reports a result, which would else stay out of sight.
+    var toTop = !page || page.id !== model.id || (/^ticket-(new|edit)$/.test(model.id) && notice(model) !== '' && notice(model) !== notice(page));
     page = model;
     document.title = model.title;
     var next = el('div', '', [render(model)], { id: 'app' });
     morph(app, next);
     growAll();
+    if (!toTop) return;
+    window.scrollTo(0, 0);
+    var list = app.querySelector('.scroll');
+    if (list) list.scrollTop = 0;
   }
 
   /* ---------- input ---------- */

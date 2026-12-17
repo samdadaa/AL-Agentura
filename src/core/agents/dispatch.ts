@@ -49,11 +49,12 @@ export function planSelection(all: readonly ParsedTicket[], ids: readonly string
 
 /** Appended to the package: how to work, and how the status of the ticket list is kept. */
 export function workingRules(many: boolean, file: string, tools: readonly string[] = [],
-  given: { readonly tickets?: readonly { readonly id: string; readonly line: number }[]; readonly loaded?: readonly string[] } = {}): string {
+  given: { readonly tickets?: readonly { readonly id: string; readonly line: number }[]; readonly loaded?: readonly string[]; readonly finished?: boolean } = {}): string {
   const places = (given.tickets ?? []).map(ticket => `${ticket.id} ab Zeile ${ticket.line + 1}`).join(', ');
   return ['## Arbeitsweise', '',
     ...(many ? ['- Gemeinsame Analyse nur einmal durchführen und für alle Tickets wiederverwenden; die Tickets sonst getrennt umsetzen und nachweisen.'] : []),
-    `- Ticketstatus in \`${file}\` pflegen: beim Beginn „In Progress“, nach Umsetzung und Prüfung „In Review“ (bzw. die Schreibweise der Datei); „Done“ setzt nur der Mensch.`,
+    given.finished ? `- Ticketstatus in \`${file}\` nicht zurücksetzen; höchstens das Prüfergebnis ergänzen. „Done“ setzt nur der Mensch.`
+      : `- Ticketstatus in \`${file}\` pflegen: beim Beginn „In Progress“, nach Umsetzung und Prüfung „In Review“ (bzw. die Schreibweise der Datei); „Done“ setzt nur der Mensch.`,
     `- Der Tickettext steht oben vollständig: \`${file}\` nicht als Ganzes lesen; für Status und Nachweise nur den Ticketabschnitt öffnen${places ? ` (${places})` : ''}.`,
     ...(given.loaded?.length ? [`- Bereits geladen, nicht erneut lesen: ${given.loaded.join(', ')}.`] : []),
     '- Nur die genannten Verweise und die für die Aufgabe nötigen Dateien lesen; keine Analyse des gesamten Repositorys.',

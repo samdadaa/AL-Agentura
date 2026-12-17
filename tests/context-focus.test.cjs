@@ -107,19 +107,50 @@ test('Dependencies appear as one line; old test ticks are marked as old', () => 
   assert.match(value.text, /erledigt \(damaliger Stand; nach Änderungen erneut ausführen\): AL-Projekt/);
 });
 
-const { headerMatches, linkingEvents, publishers, standardObject } = require('../out/core/context/standard');
+const { BASE_APPLICATION, isBaseObject, linkingEvents, standardObject, symbolHits } = require('../out/core/context/standard');
 
-test('A standard object counts as confirmed only with matching header; only linking events are listed', () => {
+test('A standard object needs name, kind and the Base Application; only linking publishers are listed', () => {
   const line = standardObject('Sales Line');
-  assert.ok(headerMatches('// c\r\ntable 37 "Sales Line"\r\n{', line));
-  assert.ok(!headerMatches('table 27 Item\n{', line));
-  assert.equal(standardObject('Unbekannt'), undefined);
-  const source = ['[IntegrationEvent(false, false)]', 'local procedure OnAfterCopyFromItem(var SalesLine: Record "Sales Line"; Item: Record Item)', 'begin end;',
-    '[IntegrationEvent(false, false)]', 'local procedure OnAfterAssignItemChargeValues(var SalesLine: Record "Sales Line")', 'begin end;',
-    '[IntegrationEvent(false, false)]', 'local procedure OnBeforeDelete()', 'begin end;'].join('\n');
-  const events = linkingEvents(publishers(source), ['Item', 'Sales Header']);
+  const hit = (name, signature = '', kind = 'Table', app = BASE_APPLICATION) => ({ id: `:${app}:${kind}:${name}`, name, kind, signature });
+  assert.ok(isBaseObject(hit('Sales Line'), line));
+  assert.ok(!isBaseObject(hit('Sales Line', '', 'Table', 'other-app'), line));
+  assert.ok(!isBaseObject(hit('Sales Line Archive'), line));
+  assert.deepEqual(standardObject('Item Card').kinds, ['page']);
+  for (const answer of ['kein JSON', '{}', '{"success":false}', '{"success":true,"result":{"symbols":[{"name":1}]}}', 'null'])
+    assert.equal(symbolHits(answer), undefined, answer);
+  const events = linkingEvents([
+    hit('OnAfterCopyFromItem', 'local procedure OnAfterCopyFromItem(var SalesLine: Record "Sales Line"; Item: Record Item)', 'Method'),
+    hit('OnAfterAssignItemChargeValues', 'local procedure OnAfterAssignItemChargeValues()', 'Method'),
+    hit('OnAfterCopyItem', 'procedure OnAfterCopyItem()', 'Method')], ['Item']);
   assert.deepEqual(events, ['OnAfterCopyFromItem(var SalesLine: Record "Sales Line"; Item: Record Item)']);
-  const value = build({ confirmed: [{ ...line, events }] });
-  assert.match(value.text, /In den Symbolen bestätigt\n- table 37 "Sales Line"[\s\S]*Event OnAfterCopyFromItem/);
-  assert.match(value.text, /nicht bestätigt: Item Card, Item, Sales Header\./);
+  const value = build({ confirmed: [{ name: line.name, kind: 'table', events }], unconfirmedBecause: 'Grund' });
+  assert.match(value.text, /In den Symbolen bestätigt\n- table "Sales Line"[\s\S]*Event OnAfterCopyFromItem/);
+  assert.match(value.text, /nicht bestätigt \(Grund\): Item Card, Item, Sales Header\./);
+});
+
+test('Old generated instructions are replaceable only while untouched; own text is never overwritten', () => {
+  const { planDocumentUpdates } = require('../out/core/context/update');
+  const { marked } = require('../out/core/architecture/generate');
+  const expected = [{ path: 'AGENTS.md', content: marked('# neu\nAL_STANDARD.md\n') }];
+  const plan = text => planDocumentUpdates(expected, { 'AGENTS.md': text }).find(item => item.path === 'AGENTS.md');
+  const old = marked('# alt\nAL_STANDARD.md\n');
+  assert.equal(plan(old).action, 'replace');
+  assert.equal(plan(`${old}Teamregel\n`).action, 'conflict');
+  const own = plan('# Teamregeln\n');
+  assert.equal(own.action, 'keep');
+  assert.equal(own.after, undefined);
+});
+
+test('The ticket list scrolls on its own; a created ticket is reported in a green box that can open it', () => {
+  const { ticketListPage, ticketFormPage, emptyForm } = require('../out/core/ui/tickets');
+  const { parseClientMessage } = require('../out/core/ui/protocol');
+  const scope = { projects: [], project: '', folders: [], folder: '', files: ['TODO.md'], file: 'TODO.md' };
+  const list = ticketListPage({ scope, tickets: [{ key: '0:T-1', id: 'T-1', title: 'A' }], search: '', statusFilter: '', priorityFilter: '', duplicates: [] });
+  assert.equal(list.scrollLast, true);
+  assert.equal(list.blocks.at(-1).kind, 'rows');
+  const form = ticketFormPage({ scope, values: emptyForm(), errors: {}, revision: 1, mode: 'local', nextId: 'T-2', prefix: 'T', defaults: { tests: [], approval: [] }, preview: '',
+    notice: { tone: 'ok', title: 'T-1 erstellt', text: 'gespeichert', ticket: 'T-1' } });
+  const box = form.blocks[0];
+  assert.deepEqual([box.kind, box.tone, box.action.id], ['callout', 'ok', 'show:T-1']);
+  assert.deepEqual(parseClientMessage({ type: 'action', id: 'show:T-1', session: 's' }, form, 's'), { type: 'action', id: 'show:T-1' });
 });

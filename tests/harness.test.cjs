@@ -242,10 +242,28 @@ test('Gates with a rule are not applicable only when the real changes prove it',
   const build = gates.find(gate => gate.id.startsWith('al-build-'));
   assert.equal(applies(root, build, ['docs/a.md']), false);
   assert.equal(applies(root, build, ['src/T.TableExt.al']), true);
+  for (const file of ['src/scripts/core.js', 'Resources/logo.png', 'app.json', 'docs/Sample.al', 'harness/run.mjs', 'unbekannt.xyz'])
+    assert.equal(applies(root, build, [file]), true, file);
+  assert.equal(applies(root, build, ['docs/flow.png', 'LICENSE', 'CHANGELOG.md']), false);
+  assert.equal(applies(root, of('bc-permissions'), ['app.json']), true);
+  assert.equal(applies(root, of('ui-theme'), ['docs/screenshot.png']), false);
   assert.equal(applies(root, of('secrets'), ['docs/a.md']), true, 'a gate without a rule always applies');
   assert.equal(applies(root, of('ui-dialogs'), []), true);
   assert.equal(applies(root, of('ui-dialogs'), undefined), true);
   assert.equal(applies(root, of('ui-dialogs'), ['docs/a.md', 'harness/harness.config.json']), true);
+});
+
+test('Removing a permission from AL is still a rights change', async () => {
+  const { applies } = await load();
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'al removed ')));
+  const git = (...args) => require('node:child_process').execFileSync('git', ['-C', root, '-c', 'user.email=t@t', '-c', 'user.name=t', ...args], { stdio: 'pipe' }).toString().trim();
+  fs.writeFileSync(path.join(root, 'C.al'), 'codeunit 1 A { Permissions = tabledata Item = r; }');
+  git('init', '-q'); git('add', '-A'); git('commit', '-qm', 'base');
+  const base = git('rev-parse', 'HEAD'), gate = { appliesTo: { paths: 'entitlement', content: '\\bpermissions\\b' } };
+  fs.writeFileSync(path.join(root, 'C.al'), 'codeunit 1 A { }');
+  assert.equal(applies(root, gate, ['C.al'], base), true);
+  fs.writeFileSync(path.join(root, 'N.al'), 'codeunit 2 B { }');
+  assert.equal(applies(root, gate, ['N.al'], base), false, 'a new file has no earlier version');
 });
 
 test('--since judges committed, uncommitted and new files; an unknown commit keeps every gate', async () => {

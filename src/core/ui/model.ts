@@ -36,7 +36,7 @@ export type Block =
   | { readonly kind: 'text'; readonly text: string; readonly tone?: Tone; /** Keeps line breaks. */ readonly preserve?: boolean }
   /** Checkboxes that act at once; each id already says which state a click asks for. */
   | { readonly kind: 'checks'; readonly items: readonly { readonly id: string; readonly label: string; readonly checked: boolean; readonly depth?: number; readonly disabled?: boolean }[] }
-  | { readonly kind: 'callout'; readonly tone: Tone; readonly title?: string; readonly text: string }
+  | { readonly kind: 'callout'; readonly tone: Tone; readonly title?: string; readonly text: string; readonly action?: { readonly id: string; readonly label: string } }
   | { readonly kind: 'chips'; readonly chips: readonly Cell[] }
   | { readonly kind: 'choice'; readonly id: string; readonly label: string; readonly help?: string; readonly options: readonly Option[];
     /** A drop-down instead of option cards. */ readonly compact?: boolean; readonly error?: string }
@@ -67,6 +67,8 @@ export interface Page {
   readonly steps?: readonly Step[]; readonly blocks: readonly Block[]; readonly actions: readonly Action[];
   /** Keeps the actions reachable while the page scrolls. */
   readonly stickyActions?: boolean;
+  /** The page fills the window: everything stays in place and only the last block scrolls. */
+  readonly scrollLast?: boolean;
   /** While set, the client shows it as progress text and ignores input. */
   readonly busy?: string;
 }

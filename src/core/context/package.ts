@@ -6,10 +6,11 @@ import { ProjectIndex } from '../intelligence/index';
 import { Gate, gatesFor } from '../quality/gates';
 import { AL_STANDARD_PATH, guidelinePath, guidelineSelection } from '../guidelines';
 import { allowsPackage, broadReading } from './conflicts';
-import { ConfirmedObject } from './standard';
+import { ConfirmedObject, namedObject, plain } from './standard';
 import { folderMap, MAX_RELEVANT, RelatedFile, relevantObjects } from './relevance';
 import { carriesNothing } from './documents';
-import { compactTicket, openContradictions, standardObjects, subjectText } from './focus';
+import { compactTicket, dependencyNames, openContradictions, standardObjects, subjectText } from './focus';
+import { isFinished, mission, ticketStatus } from './status';
 import { Ticket } from './ticket';
 
 export const DEFAULT_BUDGET = 60000;
@@ -25,9 +26,15 @@ export interface ContextInput {
   /** Tickets the chosen ones depend on; one line each, never their text. */
   readonly prerequisites?: readonly { readonly id: string; readonly title: string; readonly status?: string }[];
   /** The project's harness: its gates, and whether its runner judges applicability from the changes. */
-  readonly harness?: { readonly gates: readonly Gate[]; readonly adaptive: boolean };
+  readonly harness?: { readonly gates: readonly Gate[]; readonly adaptive: boolean; readonly folder?: string };
+  /** Set when the chosen folder lies below the project root: all paths are relative to that root. */
+  readonly base?: { readonly name: string; readonly chosen: string };
+  /** Rules of other levels that apply in addition: above the root or next to the chosen app. */
+  readonly inherited?: { readonly required: readonly string[]; readonly optional: readonly string[] };
   /** Guessed standard objects that the symbols confirmed. */
   readonly confirmed?: readonly ConfirmedObject[];
+  /** Why guessed standard objects could not be checked. */
+  readonly unconfirmedBecause?: string;
   /** Budget in characters. */
   readonly budget?: number;
   /**
@@ -69,11 +76,13 @@ const MAX_PATHS = 100;
  * The harness decides which gates apply. A runner that judges the real changes gets the instruction to do
  * so; an older one runs everything, so nothing may be left out here.
  */
-function gateLines(gates: readonly Gate[], harness: boolean, adaptive: boolean, ui: boolean): string[] {
+function gateLines(gates: readonly Gate[], harness: boolean, adaptive: boolean, ui: boolean, folder: string | undefined, finished: boolean): string[] {
   const manual = gates.filter(gate => gate.type === 'manual');
   const listed = adaptive && !ui ? manual.filter(gate => !gate.appliesTo) : manual;
   const automatic = gates.filter(gate => gate.type !== 'manual').map(gate => gate.id);
   return [
+    ...(folder === undefined ? [] : [`- Das Harness liegt ${folder ? `in \`${folder}/\`` : 'im Projektstamm'}; Befehle dort ausführen.`]),
+    ...(finished ? ['- Erneut ausführen nur, wenn du etwas änderst oder ein Nachweis fehlt oder veraltet ist.'] : []),
     ...(adaptive ? ['- Vor der ersten Änderung `git rev-parse HEAD` merken. Prüfen mit `node harness/run.mjs --evidence --since <dieser Commit>`; das Harness wertet anhand der echten Änderungen aus, was gilt (`not_applicable` zählt nicht als bestanden).']
       : harness ? [`- \`node harness/run.mjs --evidence\` ist maßgeblich und führt die Pflichtgates aus (${automatic.length} automatisch).`]
         : [`- Pflichtgates: ${automatic.join(', ')}.`]),
@@ -134,7 +143,10 @@ export function buildContextPackage(input: ContextInput): ContextPackage {
     sections.push(`## Quelle: ${path}${mandatory ? ' (Pflicht)' : ''}\n\n${content.trim()}\n`);
   };
 
+  for (const path of input.inherited?.required.filter(item => item.startsWith('../')) ?? []) embed(path, true);
   embed('AGENTS.md', true);
+  for (const path of input.inherited?.required.filter(item => !item.startsWith('../')) ?? []) embed(path, true);
+  for (const path of input.inherited?.optional ?? []) embed(path, false);
   // AL rules and project conventions are never traded against the budget.
   const topics = guidelineSelection(subject);
   const conditions = new Map<string, string>();
@@ -174,12 +186,12 @@ export function buildContextPackage(input: ContextInput): ContextPackage {
   }
 
   const broad = input.reference ? broadReading(documents['AGENTS.md'] ?? '') : [];
-  if (broad.length) warnings.push(`AGENTS.md verlangt vor jeder Änderung zusätzlich ${broad.join(', ')}. Das Paket kann diese Projektregel nicht verkürzen.`);
+  if (broad.length) warnings.push(`AGENTS.md verlangt vor jeder Änderung zusätzlich ${broad.join(', ')}. Das Paket kann diese Projektregel nicht verkürzen; „Kontextstand prüfen“ aktualisiert eine unverändert erzeugte AGENTS.md oder zeigt den Vergleich.`);
   if (input.prerequisites?.length) sections.push(['## Abhängigkeiten', '', ...input.prerequisites.map(item => `- ${item.id} ${item.title} (${item.status ?? 'ohne Status'})`), ''].join('\n'));
   if (required.length || optionalRefs.length) sections.unshift(['## Regeln und Dokumente im Projekt', '',
     ...(required.length ? ['Vor der ersten Änderung lesen (Pflicht):', ...required.map(path => `- ${path}`)] : []),
     ...(optionalRefs.length ? ['', 'Nur bei Bedarf lesen:', ...optionalRefs.map(path => `- ${path}${conditions.has(path) ? ` – ${conditions.get(path)}` : ''}`)] : []),
-    '', ...readingNote(documents['AGENTS.md'], broad), ''].join('\n'));
+    '', ...readingNote(documents['AGENTS.md'], broad), ...(input.inherited?.required.length ? ['Bei Abweichungen gilt die näher an der App liegende Regel; verbindliche übergeordnete Vorgaben bleiben gültig.'] : []), ''].join('\n'));
 
   const folders = [...selected.map(item => item.folder), ...dependencies.map(module => moduleFolder(input.spec!, module))].filter(Boolean) as string[];
   const inScope = (file: string) => !folders.length || folders.some(folder => file.startsWith(`${folder}/`));
@@ -189,7 +201,9 @@ export function buildContextPackage(input: ContextInput): ContextPackage {
   const hits = relevantObjects(`${subject}\n${standard.join('\n')}`, index.objects.filter(object => inScope(object.file)),
     folders.length ? MAX_PATHS : MAX_RELEVANT * Math.min(3, input.ticket.ids?.length ?? 1));
   const confirmed = input.confirmed ?? [];
-  const guessed = standard.filter(name => !confirmed.some(item => item.name === name));
+  const named = dependencyNames(input.ticket.body);
+  const unmatched = named.filter(name => !confirmed.some(item => item.from === name));
+  const guessed = standard.filter(name => !confirmed.some(item => plain(item.name) === plain(name)) && !named.some(item => plain(namedObject(item).name) === plain(name)));
   const listed = folders.length ? all : [...new Set(hits.map(object => object.file))];
   if (listed.length > MAX_PATHS) omitted.push({ path: `${listed.length - MAX_PATHS} weitere Quelldateien`, reason: 'Liste auf 100 Pfade begrenzt.' });
   const sourcePaths = listed.slice(0, MAX_PATHS);
@@ -218,19 +232,26 @@ export function buildContextPackage(input: ContextInput): ContextPackage {
   sections.push([folders.length ? '## Gezielt lesen (Pfade, Inhalt nicht kopiert)' : '## Einstiegspunkte (aus dem Tickettext; Inhalt nicht kopiert)', '',
     ...(folders.length ? [] : ['Unvollständig: Von hier aus auch Aufrufer, verwendete Objekte, Oberfläche und Tests prüfen, auch in anderen Ordnern.', '']),
     ...(sourcePaths.length ? sourcePaths.map(entry) : [folders.length ? '- Keine Quelldateien zugeordnet.' : '- Kein vorhandenes Objekt im Projekt passt zum Ticket.']),
-    ...(confirmed.length ? ['', '### In den Symbolen bestätigt', ...confirmed.flatMap(item => [`- ${item.kind} ${item.id} "${item.name}" (Base Application)`,
+    ...(unmatched.length ? ['', `Im Ticket als Abhängigkeit genannt, keinem Symbol zugeordnet${input.unconfirmedBecause ? ` (${input.unconfirmedBecause})` : ''}: ${unmatched.join(', ')}.`] : []),
+    ...(confirmed.length ? ['', '### In den Symbolen bestätigt', ...confirmed.flatMap(item => [`- ${item.kind} "${item.name}" (Base Application)${item.from && item.from !== item.name ? ` – im Ticket „${item.from}“` : ''}`,
       ...item.events.map(event => `  - Event ${event}`)])] : []),
-    ...(guessed.length ? ['', `Aus den Ticketbegriffen abgeleitet, nicht bestätigt: ${guessed.join(', ')}.`] : []),
+    ...(guessed.length ? ['', `Aus den Ticketbegriffen abgeleitet, nicht bestätigt${input.unconfirmedBecause ? ` (${input.unconfirmedBecause})` : ''}: ${guessed.join(', ')}.`] : []),
     ...(related.length ? ['', '### Verwendet Einstiegsobjekte (laut AL-Sprachdienst)', ...related.map(item => `- ${item.file} (nutzt ${item.uses.map(name => `"${name}"`).join(', ')})`)] : []),
     ...(addInUi && scripts.length ? ['', '### Oberfläche (ControlAddIn-Skripte)', ...scripts.map(path => `- ${path}`)] : []),
     ...(map.length ? ['', '### AL-Ordner (Anzahl Dateien)', ...map.map(line => `- ${line}`)] : []),
     ...(tests.length ? ['', '### Tests', ...tests.map(path => `- ${path}`)] : []),
     ''].join('\n'));
-  if (gates.length) sections.push(['## Prüfungen', '', ...gateLines(gates, !!input.harness || !!input.spec?.features.includes('harness'), !!input.harness?.adaptive, addInUi), ''].join('\n'));
+  // "### ID: title" blocks carry one status each when several tickets were chosen.
+  const statuses = many ? input.ticket.body.split(/^(?=### [A-Za-z][A-Za-z0-9]*-\d+: )/m).filter(Boolean).map(ticketStatus) : [ticketStatus(input.ticket.body)];
+  const tickets = (input.ticket.ids ?? [input.ticket.id]).map((id, position) => ({ id, ...(statuses[position] ? { status: statuses[position] } : {}) }));
+  const finished = tickets.every(ticket => isFinished(ticket.status));
+  const harness = !!input.harness || !!input.spec?.features.includes('harness');
+  if (gates.length) sections.push(['## Prüfungen', '', ...gateLines(gates, harness, !!input.harness?.adaptive, addInUi, input.base ? input.harness?.folder : undefined, finished), ''].join('\n'));
+  else sections.push(['## Prüfungen', '', '- Kein anwendbares Harness gefunden: keine Gate-Befehle erfinden. Build und Tests so weit ausführen, wie das Projekt es vorsieht, und Offenes benennen.', ''].join('\n'));
 
   const header = ['# Kontextpaket', '',
-    many ? `Auftrag: Bearbeite ausschließlich diese ${input.ticket.ids!.length} Tickets, in dieser Reihenfolge und selbstständig ohne Zwischenabnahmen: ${input.ticket.ids!.join(', ')}. Prüfe zuerst den Bestand, implementiere, führe die Pflichtgates aus, dokumentiere die Nachweise je Ticket und halte bei Scope-Konflikten an.`
-      : `Auftrag: Bearbeite ausschließlich Ticket ${input.ticket.id}. Prüfe zuerst den Bestand, implementiere, führe die Pflichtgates aus, dokumentiere die Nachweise und halte bei Scope-Konflikten an.`,
+    `Auftrag: ${mission(tickets, gates.length > 0)}`,
+    ...(input.base ? [`Alle Pfade sind relativ zum Projektstamm \`${input.base.name}/\`; gewählter Ordner: \`${input.base.chosen}/\`. Liegt dein Arbeitsordner dort, liegt der Projektstamm darüber.`] : []),
     ...(input.reference ? ['Der Ticketstand steht unten; die Ticketdatei nicht als Ganzes lesen.'] : []),
     ...(omitted.length ? ['', 'Ausgelassen:', ...omitted.map(item => `- ${item.path}: ${item.reason}`)] : []),
     ...(missing.length ? ['', 'Fehlend/unbekannt:', ...missing.map(item => `- ${item}`)] : []), ''].join('\n');

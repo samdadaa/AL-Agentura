@@ -23,6 +23,8 @@ import { resolveWorkspaceRoot, validateRootUri } from '../workspace/resolveWorks
 import { chosenTicketFile, DEFAULT_TICKET_FILE, defaultTicketFile, findTicketLocations, folderOf, numberingMode, prefixSetting, rememberMode, rememberTicketFile, TicketLocations, ticketProjectFacts } from '../workspace/ticketProject';
 import { readProjectText } from '../workspace/readText';
 import { agentPackage } from './context';
+import { isFinished } from '../core/context/status';
+import { warmSymbols } from '../analysis/standardObjects';
 import { runCommand } from './runCommand';
 
 export const NEW_TICKET_COMMAND = 'alAgentura.newTicket';
@@ -470,7 +472,8 @@ class TicketFlow implements Flow {
       const loaded = await this.loadedInstructions(agent);
       const made = await agentPackage(this.dispatch.extensionUri, this.root, this.file, chosen, this.state, loaded);
       if (!made) throw new DispatchError('Das Kontextpaket konnte nicht erstellt werden: Die Ticketauswahl hat sich geändert.');
-      const prompt = `${made.text}\n${workingRules(chosen.length > 1, this.file, agentAlTools(agent), { tickets: selection.tickets, loaded })}`;
+      const prompt = `${made.text}\n${workingRules(chosen.length > 1, made.ticketFile, agentAlTools(agent), { tickets: selection.tickets, loaded,
+        finished: selection.tickets.every(ticket => isFinished(ticket.status)) })}`;
       const result = await this.dispatch.agents.send(agent.id, { prompt, root: this.root,
         file: vscode.Uri.joinPath(this.root, ...this.file.split('/')), line: selection.tickets[0].line });
       const now = Date.now();
@@ -657,6 +660,8 @@ export function registerTicketCommands(state: vscode.Memento, logger: Logger, co
     if (!root) return;
     const flow = cockpit.open(context => new TicketFlow(context, state, logger, start, root, dispatch));
     if (!flow) return;
+    // Indexing symbols takes a while the first time; it starts while the tickets are being chosen.
+    warmSymbols((vscode.workspace.workspaceFolders ?? []).map(folder => folder.uri), 'warm');
     await flow.load();
     cockpit.refresh(flow);
   }, 'Tickets');

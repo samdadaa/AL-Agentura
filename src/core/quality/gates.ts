@@ -25,10 +25,10 @@ const builtin = (id: string, title: string, scope: string, required = true): Gat
 const manual = (id: string, title: string, rules: string): Gate => ({ id, title, type: 'manual', required: true, scope: 'ControlAddIn',
   hint: `Nach ${rules} prüfen und in harness/evidence/manual.json mit Fingerprint festhalten.`, appliesTo: id === 'bc-permissions' ? RIGHTS_CHANGE : UI_CHANGE });
 
-const UI_CHANGE = { paths: '\\.(js|mjs|css|html?)$|controladdin|bridge|(^|/)ui/', content: '\\b(controladdin|usercontrol)\\b' };
-const RIGHTS_CHANGE = { paths: `${UI_CHANGE.paths}|permission|entitlement`, content: '\\b(controladdin|usercontrol|permissionset|permissions)\\b' };
-/** Anything the compiler or the tests read; documentation alone does not need them. */
-const CODE_CHANGE = { paths: '\\.(al|json|xlf|rdl|rdlc|docx|xlsx|app|ruleset)$|(^|/)\\.vscode/' };
+const UI_CHANGE = { paths: '^(?!(.*/)?docs/).*(\\.(js|mjs|ts|css|html?|svg|png|jpe?g|gif|woff2?|ttf)$|controladdin|bridge|(^|/)ui/)', content: '\\b(controladdin|usercontrol)\\b' };
+const RIGHTS_CHANGE = { paths: `${UI_CHANGE.paths}|permission|entitlement|(^|/)app\\.json$`, content: '\\b(controladdin|usercontrol|permissionset|permissions)\\b' };
+/** Everything except plain documentation: resources, layouts and settings can all break a build. */
+const CODE_CHANGE = { paths: '^(?!(.*\\.(md|markdown)|(.*/)?docs/.*\\.(png|jpe?g|gif|svg|pdf|drawio)|(.*/)?LICENSE)$)' };
 
 /** Selected capabilities decide which gates exist; nothing is configured as passing by default. */
 export function gatesFor(spec: ArchitectureSpec): HarnessConfig {

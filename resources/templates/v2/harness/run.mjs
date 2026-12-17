@@ -451,16 +451,28 @@ export function changedFiles(root, since) {
   return [...new Set(`${diff.stdout}\n${added.stdout}`.split('\n').filter(file => file && !file.startsWith('harness/evidence/')))];
 }
 
+/** The file as it was at `since`: removing a permission or a usercontrol is a change of that kind, too. */
+function before(root, since, file) {
+  const git = args => spawnSync('git', ['-C', root, ...args], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+  if (!since || git(['cat-file', '-e', `${since}:./${file}`]).status !== 0) return ''; // new since then
+  const shown = git(['show', `${since}:./${file}`]);
+  if (shown.status !== 0) throw new Error(`Alter Stand nicht lesbar: ${file}`);
+  return shown.stdout;
+}
+
 /** Only a gate that states its own rule can become not applicable; every doubt keeps it applicable. */
-export function applies(root, gate, changed) {
-  if (!gate.appliesTo || !changed?.length || changed.includes('harness/harness.config.json')) return true;
+export function applies(root, gate, changed, since) {
+  if (!gate.appliesTo || !changed?.length || changed.some(file => file === 'harness/harness.config.json' || file === 'harness/run.mjs')) return true;
   try {
     const paths = new RegExp(gate.appliesTo.paths, 'i'), content = gate.appliesTo.content && new RegExp(gate.appliesTo.content, 'i');
     return changed.some(file => {
       if (paths.test(file)) return true;
       if (!content || !/\.al$/i.test(file)) return false;
       // A deleted or unreadable AL file cannot be judged.
-      try { return content.test(stripAl(read(root, file))) || fs.statSync(path.join(root, file)).size > TEXT_LIMIT; } catch { return true; }
+      try {
+        if (content.test(stripAl(read(root, file))) || fs.statSync(path.join(root, file)).size > TEXT_LIMIT) return true;
+        return content.test(stripAl(before(root, since, file)));
+      } catch { return true; }
     });
   } catch { return true; }
 }
@@ -489,7 +501,7 @@ export async function run(root, { gates = [], automated = false, scope = automat
   for (const gate of config.gates) {
     const base = { id: gate.id, title: gate.title || gate.id, kind: kindOf(gate), scope: gate.scope || 'Projekt', required: gate.required };
     if (signal.aborted) { results.push({ ...base, status: 'cancelled', reason: 'Abgebrochen.', durationMs: 0 }); continue; }
-    if (!applies(root, gate, changed)) {
+    if (!applies(root, gate, changed, since)) {
       results.push({ ...base, status: 'not_applicable', reason: `Keine passende Änderung seit ${since} (${changed.length} geänderte Dateien).`, durationMs: 0 });
       continue;
     }

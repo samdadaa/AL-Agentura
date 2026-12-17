@@ -57,9 +57,8 @@ const choice = (id: string, label: string, options: readonly Option[], value: st
   ({ kind: 'choice', compact: true, id, label, options: options.map(option => ({ ...option, selected: option.id === value })), ...extra });
 const none: Block = { kind: 'text', text: '' };
 /** Always one block, so that the blocks below keep their place (and the focus) when a notice appears. */
-const noticeBlock = (notice: Notice | undefined): Block => !notice ? none : notice.ticket
-  ? { kind: 'items', items: [{ title: notice.title, meta: notice.text, actions: [{ id: `show:${notice.ticket}`, label: 'Öffnen' }] }] }
-  : { kind: 'callout', tone: notice.tone, title: notice.title, text: notice.text };
+const noticeBlock = (notice: Notice | undefined): Block => !notice ? none : { kind: 'callout', tone: notice.tone, title: notice.title, text: notice.text,
+  ...(notice.ticket ? { action: { id: `show:${notice.ticket}`, label: 'Öffnen' } } : {}) };
 function scopeBlocks(scope: Scope): Block[] {
   return [
     ...(scope.projects.length > 1 ? [choice('project', 'Projekt', scope.projects, scope.project)] : []),
@@ -113,7 +112,7 @@ export function ticketListPage(data: ListData): Page {
   const filtered = Boolean(data.search || data.statusFilter || data.priorityFilter || Object.values(dates).some(Boolean));
   const undated = data.tickets.filter(ticket => ((dates.createdFrom || dates.createdTo) && !ticket.created) || ((dates.updatedFrom || dates.updatedTo) && !ticket.updated)).length;
   return {
-    id: 'tickets', title: 'Ticket Management', subtitle: `${data.scope.file} · ${filtered ? `${rows.length} von ` : ''}${data.tickets.length} Ticket(s)`, icon: 'list', stickyActions: true,
+    id: 'tickets', title: 'Ticket Management', subtitle: `${data.scope.file} · ${filtered ? `${rows.length} von ` : ''}${data.tickets.length} Ticket(s)`, icon: 'list', stickyActions: true, scrollLast: true,
     blocks: [
       noticeBlock(data.notice),
       data.problem ? { kind: 'callout', tone: 'error', title: 'Ticketdatei nicht lesbar', text: data.problem } : none,

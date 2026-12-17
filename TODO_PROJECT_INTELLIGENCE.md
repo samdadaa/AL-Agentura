@@ -6,16 +6,10 @@ Branch `feature/project-intelligence-mcp` (Basis `0dc5f90`, inkl. Agent Dispatch
 ## Handover
 
 - **Auftrag (2026-12-17, Fortsetzung):** Abschnitt „Fortsetzung“ am Ende; Priorität Instructions → Kontext → Gates → AL-Sprachdienste → Lightweight → MCP.
-- **Zuletzt abgeschlossen:** CE-011–013, QG-001–003 (199 Unit-Tests, `npm run verify` bestanden).
-- **PI-025/026 umgesetzt:** `analysis/standardObjects.ts` + `core/context/standard.ts`. Echter Sprachdienst (synthetisches Projekt): 1. Versuch 5-s-Grenze, nach 9 s 4/4 Objekte bestätigt, Wiederholung 1 ms; über `.code-workspace` (Ordner `App`) 0,2 s.
-- **Grenze:** Liegt die App in einem Unterordner, der nicht selbst Workspace-Ordner ist, lädt der Sprachdienst sie nicht; das Paket meldet dann „nicht bestätigt“.
-- **PI-027:** kein eigener MCP-Server (ADR 0012, Ergänzung 2026-12-17).
-- **PI-028:** Szenarien in `tests/context-providers.test.cjs` (Provider fehlt/scheitert, Symbole fehlen, mehrere AL-Projekte; mit Attrappen, kein Nachweis echter Integration). `CI=1 npm run verify` (aktuelles VS Code, macOS): Exit 0, 204/204. Keine Projekt-, MCP- oder Indexdateien geschrieben.
-- **Status:** Zur Prüfung. Alles seit `f70a494` ist nicht committet.
-- **Nicht geprüft:** VS Code 1.90.2, Windows, echter Agentenlauf mit dem neuen Paket, Standardobjekt-Bestätigung an einem echten Projekt.
-- **Offen:** CE-010 (Agentenlauf, nur mit Freigabe).
-- **Git:** CE- und Folgeänderungen nicht committet (kein Auftrag); letzter Commit `f70a494`.
-- **Zuletzt erfolgreich:** `CI=1 npm run verify` (Exit 0, 193 Unit-Tests) vor Beginn der Fortsetzung.
+- **Aktueller Stand:** Aufträge 3 (Stabilisierung) und 4 (Multi-App) umgesetzt, Zur Prüfung; Ergebnisse in den letzten Abschnitten.
+- **Git:** Branch `feature/project-intelligence-mcp`; letzter Commit `0514ee6`. Auftrag 3 und 4 sind nicht committet; kein Push/Merge.
+- **Zuletzt erfolgreich:** `npm run verify` mit VS Code 1.147.0 und 1.90.2, je 218/218.
+- **Offen:** Benutzerabnahme; CE-010 (Agentenlauf, nur mit Freigabe); Windows/Linux.
 
 ## Messungen (2026-12-17, macOS arm64, AL-Extension 18.1.2842859)
 
@@ -139,3 +133,88 @@ Grenzen: Das Glossar deckt nur häufige Begriffe ab. Die genannten Dokumente mus
 - [x] PI-027 (PI-004, PI-008) MCP neu bewerten und Architekturentscheidung dokumentieren.
 - [x] PI-028 (PI-005–007) Git/Ressourcen, Integration, Regressionstests je Szenario.
 
+
+## Stabilisierung & Release-Readiness (Auftrag 3, 2026-12-17)
+
+- [x] ST-001 Validierten Stand lokal committen (kein Push/Merge)
+- [x] ST-002 `al-preview` absichern: Alternative prüfen, kapseln, Ausfälle erkennen
+- [x] ST-003 AL-Projekterkennung (Unterordner, Multi-Root, mehrere Apps), transparenter Fallback
+- [x] ST-004 Sprachdienst bedarfsgerecht initialisieren, nie blockierend
+- [x] ST-005 Adaptive Gates: nichts Erforderliches überspringen
+- [x] ST-006 Alte AGENTS.md/CLAUDE.md: sichere, ausdrückliche Aktualisierung prüfen
+- [x] ST-007 Mindest-/aktuelle VS-Code-Version, Ausfallfälle, Agent Dispatch
+- [x] ST-008 Ressourcen und Git-Sicherheit bestätigen
+- [x] ST-009 `npm run verify`, VSIX, Abschlussdokumentation
+
+### Ergebnis (2026-12-17) – Zur Prüfung
+
+**Behoben**
+- `al-preview` und Nummernliste ersetzt durch `al_symbolsearch` über `vscode.lm.invokeTool` (ADR 0012).
+- Nicht unterstützte Ordnerstruktur, fehlende Extension/Werkzeuge/Symbole und Zeitüberschreitung werden im Paket mit Grund genannt; die Übergabe läuft immer.
+- Kein Öffnen einer AL-Datei nötig; die Indizierung beginnt beim Öffnen der Ticketverwaltung.
+- Gates: Ressourcen, `app.json` und entfernte Rechte/Usercontrols überspringen keine Prüfung mehr; geändertes `run.mjs` lässt alle Gates gelten.
+- Alte Instructions: „Kontextstand prüfen“ ersetzt nur unverändert erzeugte Dateien nach Auswahl; eigene und bearbeitete bleiben. `CLAUDE.md` enthält nur `@AGENTS.md`.
+
+**Verbleibende Grenzen und Risiken**
+- App in einem Unterordner, der nicht selbst Workspace-Ordner ist: keine Bestätigung (Abhilfe: `.code-workspace` oder App-Ordner zum Workspace hinzufügen; Agentura ändert nichts).
+- Direkt nach dem Start kann die erste Übergabe vor der Indizierung liegen: Fallback.
+- Werkzeugname und Antwortformat gehören Microsoft; bei Änderung entfällt nur die Bestätigung.
+- Events werden am Namensmuster erkannt; verglichen wird nur mit Objekten aus dem deutschen/englischen Glossar.
+
+**Geprüft (macOS arm64)**
+- `npm run verify` mit VS Code 1.147 und 1.90.2: Exit 0, 208/208 Unit-Tests, Host, Restricted Mode, VSIX-Inhalt, installierte VSIX, Release-Check.
+- Echte AL-Extension 18.1 an synthetischen Projekten: Einzelordner und `.code-workspace` bestätigt (4/4 Objekte, 3 Events), Unterordner und fehlende Symbolpakete mit Fallback, vollständiges Ticketpaket.
+- Mehrere Apps, inkompatible Antworten, Zeitlimit, fehlende Extension: nur mit Attrappen.
+
+**Nicht geprüft:** Windows, Linux, VS Code 1.90 zusammen mit einer AL-Extension, Multi-Root mit Haupt- und Test-App am echten Dienst, echter Agentenlauf (CE-010), echtes Kundenprojekt.
+
+**Ressourcen und Git:** kein eigener MCP-Server, keine Indexdatenbank, kein zusätzlicher Prozess, keine Projektdateien, kein FinOps. Einziger neuer Cache: höchstens 40 Einträge, 10 Minuten.
+
+**Manuelle Abnahme**
+1. `al-agentura-2.2.0.vsix` über „Extensions: Install from VSIX…“ installieren, Fenster neu laden.
+2. BC-Projekt so öffnen, dass der App-Ordner ein Workspace-Ordner ist.
+3. Ticketverwaltung öffnen, Ticket mit Artikel-/Verkaufsbezug wählen, an den Agenten senden.
+4. Im Prompt „In den Symbolen bestätigt“ oder den genannten Grund prüfen.
+5. „Kontextstand prüfen“ öffnen: Vorschläge für `AGENTS.md` nur nach Sichtung übernehmen.
+
+## Multi-App-Kontext & E2E-Regressionen (Auftrag 4, 2026-12-17)
+
+Referenz: `AL/BusinessProjekt` (nur lesen). Mehrere `TODO.md` sind gewollt; die Ordner-/Dateiwahl bleibt.
+
+- [x] MA-001 BUG-001: gemeinsame Ressourcen (Instructions, Standards, Harness) des übergeordneten Projekts finden, ohne Nachbarprojekte einzubeziehen; Pfade eindeutig
+- [x] MA-002 BUG-002: Auftragstext nach Ticketstatus (Open, In Progress, Blocked, In Review, Done)
+- [x] MA-003 BUG-003: historische Nachweise wählen keine Dateien und Regeln aus
+- [x] MA-004 BUG-004: ausdrücklich genannte Objekte/Abhängigkeiten berücksichtigen, Herkunft kennzeichnen
+- [x] MA-005 BUG-005: Widerspruchshinweise nur so stark wie der Beleg
+- [x] MA-006 BUG-006: anwendbares Harness mit Ausführungsordner nennen, sonst sagen, dass keines gilt
+- [x] MA-007 COMPAT-001: vorhandene Aktion zur Aktualisierung älterer Projekte dokumentieren
+- [x] MA-008 Symbolauflösung nur für die gewählte App
+- [x] MA-009 Regressionstests (Fixtures, manueller Weg und Agent Dispatch), `npm run verify`
+
+### Ergebnis Auftrag 4 – Zur Prüfung
+
+**Ursachen:** Der gewählte Ordner (`App/`) galt als Stamm für alles (BUG-001/006). Auftragstext war fest (002). Nachweisabschnitte zählten zum Fachtext (003). „Abhängigkeiten“ wurden nicht ausgewertet (004). Widerspruchstext klang wie ein Beweis (005).
+
+**Verhalten jetzt:** Ordner- und Ticketwahl unverändert. Gemeinsame Regeln, Doku und Harness kommen aus dem belegten Projektstamm (ADR 0012); ohne Beleg wird nichts darüber gelesen. Mehrere `TODO.md` werden nicht angefasst.
+
+**COMPAT-001 – ältere Projekte (nichts automatisch):**
+- „AL Agent: Check Context Drift“, Ordner = Projektstamm („App (Projekt)“): ersetzt nach Auswahl unverändert erzeugte Dokumente; beim BusinessProjekt `AGENTS.md` und `docs/QUALITY.md`. Von Hand geänderte nur im Vergleich.
+- „AL Agent: Improve Project“: abweichende Harness-Dateien nur zum Vergleich; Übernahme von Hand. Ohne neues `run.mjs` kein `--since`.
+
+**Geprüft:** `npm run verify` mit VS Code 1.147.0 und 1.90.2 (macOS arm64), je 218/218; Szenarien auf echten Fixture-Ordnern mit nachgebildeter VS-Code-API für manuelles Paket und Agent Dispatch; `BusinessProjekt` nur gelesen (Prüfsumme unverändert) für fibu-002, AL-004, AL-005; echte AL-Extension an synthetischem Projekt: „Sales-Post Codeunit“, „Dimension Management“, „Customer Table“ bestätigt.
+
+**Nicht geprüft:** Windows, Linux, echter Agentenlauf, `BusinessProjekt` in VS Code mit geladenen Symbolen.
+
+**Grenzen:** Suche höchstens vier Ebenen nach oben. Ein Ordner ohne `al-agentura.json`-Eintrag, Git und geöffneten Elternordner erbt nichts. Bei weiteren AL-Projekten mit anderer Version im Fenster keine Symbolbestätigung.
+
+**Manuelle Abnahme**
+1. `al-agentura-2.2.0.vsix` neu installieren, `App.code-workspace` öffnen.
+2. „AL Agent: Create Context Package“, Ordner „App“, Ticket fibu-002: Pflichtdokumente und Harness vorhanden, Prüfauftrag, kein `HelloWorld.al`.
+3. AL-005 wählen: die drei Abhängigkeiten stehen im Paket; mit geladenen Symbolen sind die Objekte bestätigt.
+
+## Ticketoberfläche (Praxistest, 2026-12-17)
+
+- [x] UI-001 Ticketliste: Kopf, Filter und Knopfleiste fest, nur die Liste scrollt (unter 640 px Höhe scrollt die ganze Seite)
+- [x] UI-002 Nach „Create Ticket“ nach oben springen; Erfolg als grüne Box mit „Öffnen“
+
+Nachweis: Darstellung in Chrome mit echtem Seitenmodell, Skript und CSS geprüft (30 Tickets; Scrollposition 668 → 0); `npm run verify` VS Code 1.147.0 und 1.90.2. Abnahme in VS Code offen.
