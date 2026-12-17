@@ -29,8 +29,8 @@ export function readinessPage(readiness: Readiness, folder: string): Page {
 
 /* ---------- Quality Gates ---------- */
 const GATE_TONE: Record<GateStatus, Tone> = { pass: 'ok', fail: 'error', blocked: 'warn', skipped: 'muted', cancelled: 'muted', not_applicable: 'muted' };
-const GATE_WORD: Record<GateStatus, string> = { pass: 'bestanden', fail: 'fehlgeschlagen', blocked: 'blockiert', skipped: L('übersprungen', 'skipped'), cancelled: 'abgebrochen', not_applicable: L('nicht anwendbar', 'not applicable') };
-const KINDS: Record<string, string> = { text: L('Textprüfung', 'Text check'), symbols: L('Symbole', 'Symbols'), compiler: 'Compiler', analyzer: 'Analyzer', test: 'Tests', command: L('Befehl', 'Command'), manual: 'manuell' };
+const GATE_WORD: Record<GateStatus, string> = { pass: L('bestanden', 'passed'), fail: L('fehlgeschlagen', 'failed'), blocked: L('blockiert', 'blocked'), skipped: L('übersprungen', 'skipped'), cancelled: L('abgebrochen', 'cancelled'), not_applicable: L('nicht anwendbar', 'not applicable') };
+const KINDS: Record<string, string> = { text: L('Textprüfung', 'Text check'), symbols: L('Symbole', 'Symbols'), compiler: 'Compiler', analyzer: 'Analyzer', test: 'Tests', command: L('Befehl', 'Command'), manual: L('manuell', 'manual') };
 
 export function gatesConfirmPage(folder: string, commands: readonly string[], note?: string): Page {
   return {
@@ -135,27 +135,28 @@ export interface DriftData {
 }
 const DOC_STATE: Record<string, { text: string; tone: Tone }> = {
   replace: { text: L('veraltet, aktualisierbar', 'outdated, can be updated'), tone: 'warn' }, create: { text: L('fehlt', 'missing'), tone: 'warn' }, append: { text: L('Verweis auf AL-Regeln fehlt', 'Reference to AL rules missing'), tone: 'warn' },
-  conflict: { text: L('manuell bearbeitet (Konflikt)', 'edited by hand (conflict)'), tone: 'error' }, keep: { text: 'aktuell', tone: 'ok' }
+  conflict: { text: L('manuell bearbeitet (Konflikt)', 'edited by hand (conflict)'), tone: 'error' }, keep: { text: L('aktuell', 'up to date'), tone: 'ok' }
 };
-const ACTION_WORD: Record<string, string> = { replace: 'aktualisieren', create: L('neu anlegen', 'create'), append: L('Abschnitt anhängen', 'Append section') };
+const ACTION_WORD: Record<string, string> = { replace: L('aktualisieren', 'update'), create: L('neu anlegen', 'create'), append: L('Abschnitt anhängen', 'Append section') };
 /** Updates the interface can write: everything except conflicts and files that stay. */
 export const writable = (item: DocumentUpdate) => ['replace', 'create', 'append'].includes(item.action);
 
 export function driftPage(data: DriftData): Page {
   const possible = (data.updates ?? []).filter(writable);
-  const conflicts = (data.updates ?? []).filter(item => item.action === 'conflict');
+  // Conflicts are only compared; opt-in updates are compared before they are chosen.
+  const compared = (data.updates ?? []).filter(item => item.action === 'conflict' || (item.optIn && item.action === 'replace'));
   const chosen = data.selected.filter(path => possible.some(item => item.path === path));
   const blocks: Block[] = [
     ...(data.message ? [{ kind: 'callout' as const, tone: 'ok' as const, title: L('Erledigt', 'Done'), text: data.message }] : []),
     data.updates
       ? { kind: 'table', columns: [L('Datei', 'File'), L('Stand', 'State'), L('Grund', 'Reason')], rows: data.updates.map(item => [item.path, item.action === 'keep' && item.state === 'unmanaged' ? { text: L('eigene Datei (geschützt)', 'own file (protected)'), tone: 'muted' as const } : DOC_STATE[item.action], item.reason]) }
       : { kind: 'callout', tone: 'info', text: L('Keine lesbare al-agentura.json und keine AGENTS.md: kein Soll-Vergleich möglich.', 'No readable al-agentura.json and no AGENTS.md: no target comparison possible.') },
-    { kind: 'list', title: L('Kontextpakete', 'Context packages'), items: data.packages.length ? data.packages.map(text => ({ text, tone: text.endsWith('aktuell') ? 'ok' as const : 'warn' as const })) : [L('Noch keine Pakete erzeugt.', 'No packages generated yet.')] },
+    { kind: 'list', title: L('Kontextpakete', 'Context packages'), items: data.packages.length ? data.packages.map(text => ({ text, tone: text.endsWith(L(': aktuell', ': up to date')) ? 'ok' as const : 'warn' as const })) : [L('Noch keine Pakete erzeugt.', 'No packages generated yet.')] },
     ...(data.unlisted.length ? [{ kind: 'list' as const, title: L('Module im Code, aber nicht in al-agentura.json', 'Modules in the code but not in al-agentura.json'), items: data.unlisted }] : []),
     ...(data.issues.length ? [{ kind: 'list' as const, title: L('Hinweise aus der Analyse', 'Hints from the analysis'), items: data.issues }] : []),
     ...(possible.length ? [{ kind: 'multi' as const, id: 'updates', label: L('Dokumentation aktualisieren', 'Update documentation'), help: L('Nur markierte Dateien werden geändert. Manuell bearbeitete Dateien werden nie überschrieben.', 'Only selected files are changed. Files edited by hand are never overwritten.'),
       selectAll: L('Alle markieren', 'Select all'), options: possible.map(item => ({ id: item.path, label: item.path, hint: item.reason, badge: ACTION_WORD[item.action], selected: chosen.includes(item.path) })) }] : []),
-    ...(conflicts.length ? [{ kind: 'cards' as const, cards: conflicts.map(item => ({ id: `compare:${item.path}`, icon: 'open' as const, title: L(`Vergleichen: ${item.path}`, `Compare: ${item.path}`), text: L('Vorhandene Datei neben dem Vorschlag ansehen (nichts wird überschrieben).', 'View the existing file next to the proposal (nothing is overwritten).') })) }] : [])
+    ...(compared.length ? [{ kind: 'cards' as const, cards: compared.map(item => ({ id: `compare:${item.path}`, icon: 'open' as const, title: L(`Vergleichen: ${item.path}`, `Compare: ${item.path}`), text: L('Vorhandene Datei neben dem Vorschlag ansehen (nichts wird überschrieben).', 'View the existing file next to the proposal (nothing is overwritten).') })) }] : [])
   ];
   return {
     id: 'drift', title: L('Kontextstand', 'Context state'), subtitle: L('Ist die erzeugte Agent-Dokumentation noch aktuell?', 'Is the generated agent documentation still up to date?'), icon: 'refresh', blocks,

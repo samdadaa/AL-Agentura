@@ -14,7 +14,8 @@ import { TemplateValidationError } from '../core/templateValidation';
 import { applyExistingProject, ExistingProjectResult } from '../generation/applyExistingProject';
 import { ExistingProjectPlan } from '../generation/existingProjectPlan';
 import { Logger } from '../logging/logger';
-import { BundledTemplates, loadBundledTemplates } from '../templates/bundled';
+import { BundledTemplates } from '../templates/bundled';
+import { projectTemplates } from '../workspace/projectLanguage';
 import { presentExistingProjectResult } from '../ui/existingProjectPreview';
 import { Cockpit, Flow, FlowContext } from '../ui/cockpit/panel';
 import { openSuggestion } from '../ui/suggestions';
@@ -35,7 +36,7 @@ export async function prepareUpgrade(root: vscode.Uri, bundle: BundledTemplates,
   adapters: readonly Adapter['id'][]): Promise<UpgradePlan> {
   const project = await indexProject(root, bundle);
   if (!project.context.scanComplete) throw new TemplateValidationError('input', L('Analyse unvollständig; keine Ergänzung.', 'Analysis incomplete; nothing added.'));
-  const spec = project.spec ?? observedSpec(project.context.appJson?.name ?? root.path.split('/').filter(Boolean).at(-1) ?? L('Projekt', 'Project'), project.index);
+  const spec = project.spec ?? { ...observedSpec(project.context.appJson?.name ?? root.path.split('/').filter(Boolean).at(-1) ?? L('Projekt', 'Project'), project.index), language: bundle.architecture.language };
   const existing: Record<string, string> = {};
   const upgrade = { features, modules, adapters, hasAddIn: project.index.addIns.length > 0 };
   // Read exactly the existing files a plan could touch, to offer honest comparisons.
@@ -178,7 +179,7 @@ export function registerImproveProjectCommand(extensionUri: vscode.Uri, state: v
     await runCommand(logger, async () => {
       const root = await resolveWorkspaceRoot();
       if (!root) return;
-      const bundle = await loadBundledTemplates(extensionUri);
+      const bundle = await projectTemplates(extensionUri, root);
       const project = await indexProject(root, bundle);
       let current: ArchitectureSpec;
       try { current = project.spec ?? observedSpec(safeName(project.context.appJson?.name ?? L('Projekt', 'Project')), project.index); }

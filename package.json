@@ -2,7 +2,7 @@
   "name": "al-agentura",
   "displayName": "AL Agentura",
   "icon": "assets/Logo.png",
-  "description": "Local AL project architecture, ticket context and quality gates for Business Central coding agents",
+  "description": "From ticket to reviewed AL code for Business Central: project structure, focused context, agent handover and quality gates",
   "version": "2.2.0",
   "publisher": "SamerDadah",
   "engines": {
@@ -164,7 +164,7 @@
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",
-      "description": "Lesende Analyse und lokale Textvorlagen sind im eingeschränkten Modus verfügbar; Quality Gates und andere Programmausführung sind gesperrt."
+      "description": "%capabilities.untrustedWorkspaces%"
     }
   },
   "keywords": [
@@ -177,7 +177,10 @@
     "AL Guidelines",
     "ControlAddIn",
     "quality gates",
-    "context engineering"
+    "context engineering",
+    "ticket management",
+    "agent dispatch",
+    "harness"
   ],
   "bugs": {
     "url": "https://github.com/samdadaa/al-agentura/issues"

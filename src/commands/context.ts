@@ -10,8 +10,11 @@ import { findProjectScope, ProjectScope } from '../analysis/projectScope';
 import { appFolderOf, scopeIndex } from '../core/context/scope';
 import { AL_STANDARD_PATH } from '../core/guidelines';
 import { relatedFiles } from '../analysis/relatedFiles';
+import { AppSymbols, missingSymbols, prerequisiteGaps } from '../core/context/gaps';
+import { isDocumentationOnly } from '../core/context/intent';
+import { ticketFindings } from '../core/tickets/integrity';
 import { confirmStandardObjects, warmSymbols } from '../analysis/standardObjects';
-import { relevantObjects } from '../core/context/relevance';
+import { entryObjects } from '../core/context/relevance';
 import { dependencyNames, standardObjects, subjectText } from '../core/context/focus';
 import { DocumentUpdate } from '../core/context/update';
 import { applyDocumentUpdates, UPDATE_LOG } from '../generation/updateDocuments';
@@ -23,6 +26,7 @@ import { combineTickets, parseTickets, Ticket, ticketLabel } from '../core/conte
 import { GUIDELINE_IDS, guidelinePath } from '../core/guidelines';
 import { Logger } from '../logging/logger';
 import { BundledTemplates, loadBundledTemplates } from '../templates/bundled';
+import { projectTemplates } from '../workspace/projectLanguage';
 import { Cockpit, Flow, FlowContext } from '../ui/cockpit/panel';
 import { ClientEvent, Page } from '../core/ui/model';
 import { contextModulesPage, contextResultPage, contextTicketsPage, driftPage, writable } from '../core/ui/pages';
@@ -90,7 +94,7 @@ function fingerprintFor(project: IndexedProject, documents: Record<string, strin
 async function load(extensionUri: vscode.Uri): Promise<{ root: vscode.Uri; bundle: BundledTemplates; project: IndexedProject } | undefined> {
   const root = await resolveWorkspaceRoot();
   if (!root) return undefined;
-  const bundle = await loadBundledTemplates(extensionUri);
+  const bundle = await projectTemplates(extensionUri, root);
   const project = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: L('AL Agentura: Projekt wird gelesen', 'AL Agentura: Reading the project'), cancellable: true },
     (_progress, token) => indexProject(root, bundle, token));
   return { root, bundle, project };
@@ -118,7 +122,7 @@ async function prerequisitesOf(root: vscode.Uri, file: string, ticket: Ticket): 
 }
 
 /** The harness nearest to the app, at most up to the project root. */
-async function harnessOf(root: vscode.Uri, appFolder: string): Promise<{ harness?: { gates: readonly Gate[]; adaptive: boolean; folder: string } }> {
+async function harnessOf(root: vscode.Uri, appFolder: string): Promise<{ harness?: { gates: readonly Gate[]; adaptive: boolean; baseline: boolean; folder: string } }> {
   const parts = appFolder ? appFolder.split('/') : [];
   for (let depth = parts.length; depth >= 0; depth--) {
     const folder = parts.slice(0, depth).join('/'), at = (path: string) => (folder ? `${folder}/${path}` : path);
@@ -128,7 +132,7 @@ async function harnessOf(root: vscode.Uri, appFolder: string): Promise<{ harness
     try {
       const gates = (JSON.parse(config) as { gates?: unknown }).gates;
       if (runner === undefined || !Array.isArray(gates) || !gates.every(gate => typeof (gate as Gate)?.id === 'string')) return {};
-      return { harness: { gates: gates as Gate[], adaptive: runner.includes("option('--since')") && (gates as Gate[]).some(gate => gate.appliesTo), folder } };
+      return { harness: { gates: gates as Gate[], adaptive: runner.includes("option('--since')") && (gates as Gate[]).some(gate => gate.appliesTo), folder, baseline: runner.includes("'--since-baseline'") } };
     } catch { return {}; }
   }
   return {};
@@ -154,25 +158,47 @@ async function ambiguousSymbols(apps: readonly vscode.Uri[]): Promise<boolean> {
   return true;
 }
 
+/** Symbol packages each app of the project lacks; read only inside the project. */
+async function symbolGaps(root: vscode.Uri, project: IndexedProject): Promise<string[]> {
+  const found: AppSymbols[] = [], own: string[] = [];
+  for (const app of project.index.apps) {
+    const folder = app.path ? vscode.Uri.joinPath(root, ...app.path.split('/')) : root;
+    let manifest: AppSymbols['manifest'] & { readonly id?: unknown };
+    try { manifest = JSON.parse((await readProjectText(folder, 'app.json', 1024 * 1024) ?? '').replace(/^\uFEFF/, '')) as typeof manifest; }
+    catch { continue; }
+    if (typeof manifest.id === 'string') own.push(manifest.id);
+    let packages: string[] = [];
+    try { packages = (await vscode.workspace.fs.readDirectory(vscode.Uri.joinPath(folder, '.alpackages'))).map(([name]) => name); } catch { /* none */ }
+    found.push({ folder: app.path, manifest, packages });
+  }
+  return [...new Set(found.flatMap(app => missingSymbols(app, own).map(name => (found.length > 1 ? `${app.folder || '.'}: ${name}` : name))))];
+}
+
 /** The one way a package is made, for the manual flow and for handing tickets to an agent. */
 async function makePackage(scoped: Scoped, opened: vscode.Uri, ticket: Ticket, modules: readonly string[], state: vscode.Memento,
   reference: { readonly loaded: readonly string[] }): Promise<ContextPackage> {
   const { root, scope, project, appFolder, documents, inherited } = scoped;
   const budget = vscode.workspace.getConfiguration('alAgentura', opened).get<number>('context.budgetCharacters');
   const subject = subjectText(ticket.title, ticket.body);
-  const entries = relevantObjects(`${subject}\n${standardObjects(subject).join('\n')}`, project.index.objects);
+  const entries = entryObjects(subject, project.index.objects);
   const { apps, key } = appsOf(root, project);
   const symbols = async () => (await ambiguousSymbols(apps)
     ? { objects: [], unavailable: L('im Fenster sind weitere AL-Projekte offen; die Symbole lassen sich nicht sicher zuordnen', 'other AL projects are open in this window; the symbols cannot be assigned reliably') }
     : confirmStandardObjects(apps, key, standardObjects(subject), dependencyNames(ticket.body)));
   const [related, confirmed] = await Promise.all([relatedFiles(root, entries), symbols()]);
   const files = new Set([...project.index.objects.map(object => object.file), ...project.index.modules.flatMap(module => module.files), ...project.index.tests]);
-  const value = buildContextPackage({ ticket, modules, documents, index: project.index, related: related.filter(item => files.has(item.file)),
+  const ids = ticket.ids ?? [ticket.id];
+  // The whole file is judged, so that evidence under a neighbouring ticket is noticed.
+  const written = parseTicketFile(await readProjectText(root, scope.ticketFile, 4 * 1024 * 1024) ?? '');
+  const clarify = ticketFindings(written).filter(finding => ids.includes(finding.id)).map(finding => finding.text);
+  const sections = { file: scope.ticketFile, places: written.filter(item => ids.includes(item.id)).map(item => ({ id: item.id, from: item.line + 1,
+    to: item.line + item.raw.replace(/\s+$/, '').split('\n').length })) };
+  const gaps = prerequisiteGaps({ documentationOnly: isDocumentationOnly(ticket.title, subject), subject, symbols: await symbolGaps(root, project), hasTests: project.index.tests.length > 0 });
+  const value = buildContextPackage({ ticket, clarify, gaps, sections, modules, documents, index: project.index, related: related.filter(item => files.has(item.file)),
     confirmed: confirmed.objects, ...(confirmed.unavailable ? { unconfirmedBecause: confirmed.unavailable } : {}), ...(budget ? { budget } : {}),
     ...(project.spec ? { spec: project.spec } : {}), reference, inherited,
     ...(scope.chosen ? { base: { name: root.path.split('/').filter(Boolean).at(-1) ?? '', chosen: scope.chosen } } : {}),
     prerequisites: await prerequisitesOf(root, scope.ticketFile, ticket), ...await harnessOf(root, appFolder) });
-  const ids = ticket.ids ?? [ticket.id];
   const packages = state.get<Packages>(STATE) ?? {};
   await state.update(STATE, { ...packages, [`${opened.toString()}#${setKey(ids)}`]: { ticket: ticketLabel(ids), ticketIds: ids, modules,
     file: scope.ticketFile.slice(scope.chosen ? scope.chosen.length + 1 : 0), fingerprint: fingerprintFor(project, documents, ticket.body, modules) } });
@@ -296,7 +322,7 @@ class DriftFlow implements Flow {
     this.updates = updates ?? [];
     const unlisted = project.spec ? project.index.modules.filter(module => !project.spec!.modules.some(known => known.name === module.name)).map(module => module.name) : [];
     this.data = { updates, packages, unlisted, issues: project.index.issues.map(issue => `${issue.path || '.'}: ${issue.message}`),
-      selected: this.updates.filter(item => writable(item) && item.action !== 'create').map(item => item.path), ...(message ? { message } : {}) };
+      selected: this.updates.filter(item => writable(item) && item.action !== 'create' && !item.optIn).map(item => item.path), ...(message ? { message } : {}) };
   }
 
   render(): Page {
@@ -312,7 +338,7 @@ class DriftFlow implements Flow {
     if (event.id === 'close') { this.context.close(); return; }
     if (event.id === 'recheck') { await this.load(); return; }
     if (event.id.startsWith('compare:')) {
-      const found = this.updates.find(item => item.action === 'conflict' && `compare:${item.path}` === event.id);
+      const found = this.updates.find(item => (item.action === 'conflict' || item.optIn) && `compare:${item.path}` === event.id);
       if (found?.after !== undefined) await openSuggestion(this.env.root, found.path, found.after);
       return;
     }

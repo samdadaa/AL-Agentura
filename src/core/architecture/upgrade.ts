@@ -7,7 +7,7 @@ import { pathKey, validateRelativePath } from '../templateValidation';
 import { addInBase, ArchitectureTemplates, composeArchitecture, GENERATED_MARKER, marked } from './generate';
 import { joinPath, mainApp, moduleFolder } from './planner';
 import { ArchitectureSpec, Feature, FEATURE_LABELS, slug, SPEC_FILE, validateSpec } from './spec';
-import { L } from '../locale';
+import { L, language, withLanguage } from '../locale';
 
 export interface Upgrade {
   readonly features: readonly Feature[];
@@ -99,11 +99,11 @@ export function planUpgrade(context: ProjectContext, current: ArchitectureSpec, 
     if (current.modules.some(item => item.id === module.id)) continue;
     addFile(`${moduleFolder(spec, module)}/.gitkeep`, '');
   }
-  for (const adapter of ADAPTERS) if (upgrade.adapters.includes(adapter.id)) addFile(adapter.path, adapter.content);
+  withLanguage(templates.language ?? language(), () => { for (const adapter of ADAPTERS) if (upgrade.adapters.includes(adapter.id)) addFile(adapter.path, adapter.content); });
   const agents = existingContent['AGENTS.md'];
   if (agents !== undefined && spec.features.includes('controladdin') && !agents.includes('CONTROLADDIN_STANDARD')) {
-    addFile('docs/al-agentura/AGENTS_ERGAENZUNG.md', marked(L('# Ergänzung für AGENTS.md\n\nBitte in die vorhandene AGENTS.md übernehmen:\n\n', '# Addition for AGENTS.md\n\nPlease add to the existing AGENTS.md:\n\n') +
-      L('> Vor UI- oder Bridge-Arbeiten ist `docs/engineering/CONTROLADDIN_STANDARD.md` verpflichtend zu lesen.\n', '> Reading `docs/engineering/CONTROLADDIN_STANDARD.md` is required before UI or bridge work.\n')));
+    withLanguage(templates.language ?? language(), () => addFile('docs/al-agentura/AGENTS_ERGAENZUNG.md', marked(L('# Ergänzung für AGENTS.md\n\nBitte in die vorhandene AGENTS.md übernehmen:\n\n', '# Addition for AGENTS.md\n\nPlease add to the existing AGENTS.md:\n\n') +
+      L('> Vor UI- oder Bridge-Arbeiten ist `docs/engineering/CONTROLADDIN_STANDARD.md` verpflichtend zu lesen.\n', '> Reading `docs/engineering/CONTROLADDIN_STANDARD.md` is required before UI or bridge work.\n'))));
     openIssues.push(L('Vorhandene AGENTS.md bleibt unverändert; Verweis auf den ControlAddIn-Standard selbst übernehmen.', 'The existing AGENTS.md stays unchanged; add the reference to the ControlAddIn standard yourself.'));
   }
   // A module folder that already has content needs no placeholder.
@@ -117,6 +117,7 @@ export function planUpgrade(context: ProjectContext, current: ArchitectureSpec, 
     item.content !== undefined && existingContent[item.relativePath] !== item.content).map(item => ({ path: item.relativePath, content: item.content! }));
   if (suggestions.some(item => item.path === '.gitignore') && spec.features.includes('harness')) openIssues.push(L('.gitignore: harness/evidence/ selbst ergänzen.', '.gitignore: add harness/evidence/ yourself.'));
   if (suggestions.some(item => item.path === SPEC_FILE)) openIssues.push(L(`${SPEC_FILE} bleibt unverändert; neue Fähigkeiten über den Vergleich übernehmen.`, `${SPEC_FILE} stays unchanged; take over new capabilities via the comparison.`));
+  if (suggestions.some(item => item.path === 'harness/run.mjs')) openIssues.push(L('Neuere Harness-Fassung: über „Kontextstand prüfen“ aktualisieren.', 'Newer harness version: update it via "Check Context Drift".'));
   for (const feature of removed) openIssues.push(L(`Abgewählt: ${FEATURE_LABELS[feature]} – vorhandene Dateien werden nicht gelöscht.`, `Deselected: ${FEATURE_LABELS[feature]} – existing files are not deleted.`));
   return {
     profileId: 'upgrade', manifests: [{ id: 'architecture', version: templates.version }], operations, suggestions,

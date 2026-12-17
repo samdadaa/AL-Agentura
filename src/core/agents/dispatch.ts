@@ -1,7 +1,7 @@
 /** Which of the chosen tickets can be handed over, and in which order. Pure. */
 import { idKey } from '../tickets/numbering';
 import { ParsedTicket, splitLines } from '../tickets/parser';
-import { statusOf } from '../tickets/model';
+import { Conventions, DEFAULT_CONVENTIONS, formatDate, isoDate, STATUS_LABELS, statusOf } from '../tickets/model';
 import { L } from '../locale';
 
 /** Ticket numbers named under "Abhängigkeiten" / "Dependencies", as a section or a single line. */
@@ -50,12 +50,16 @@ export function planSelection(all: readonly ParsedTicket[], ids: readonly string
 
 /** Appended to the package: how to work, and how the status of the ticket list is kept. */
 export function workingRules(many: boolean, file: string, tools: readonly string[] = [],
-  given: { readonly tickets?: readonly { readonly id: string; readonly line: number }[]; readonly loaded?: readonly string[]; readonly finished?: boolean } = {}): string {
+  given: { readonly tickets?: readonly { readonly id: string; readonly line: number }[]; readonly loaded?: readonly string[]; readonly finished?: boolean; readonly conventions?: Conventions } = {}): string {
+  const style = given.conventions ?? DEFAULT_CONVENTIONS;
+  const status = STATUS_LABELS[style.status];
+  const evidence = `### ${style.language === 'de' ? 'Nachweise' : 'Evidence'} (${formatDate(isoDate(new Date()), style.date)})`;
   const places = (given.tickets ?? []).map(ticket => L(`${ticket.id} ab Zeile ${ticket.line + 1}`, `${ticket.id} from line ${ticket.line + 1}`)).join(', ');
   return [L('## Arbeitsweise', '## Way of working'), '',
     ...(many ? [L('- Gemeinsame Analyse nur einmal durchführen und für alle Tickets wiederverwenden; die Tickets sonst getrennt umsetzen und nachweisen.', '- Analyse what is common only once and reuse it for all tickets; otherwise implement and prove each ticket separately.')] : []),
-    given.finished ? L(`- Ticketstatus in \`${file}\` nicht zurücksetzen; höchstens das Prüfergebnis ergänzen. „Done“ setzt nur der Mensch.`, `- Do not set the ticket status in \`${file}\` back; at most add the result of your check. Only a human sets "Done".`)
-      : L(`- Ticketstatus in \`${file}\` pflegen: beim Beginn „In Progress“, nach Umsetzung und Prüfung „In Review“ (bzw. die Schreibweise der Datei); „Done“ setzt nur der Mensch.`, `- Keep the ticket status in \`${file}\`: "In Progress" when you start, "In Review" after implementation and checks (in the wording of the file); only a human sets "Done".`),
+    given.finished ? L(`- Ticketstatus in \`${file}\` nicht zurücksetzen; höchstens das Prüfergebnis ergänzen. „${status.done}“ setzt nur der Mensch.`, `- Do not set the ticket status in \`${file}\` back; at most add the result of your check. Only a human sets "${status.done}".`)
+      : L(`- Ticketstatus in \`${file}\` pflegen, genau in diesen Schreibweisen: beim Beginn „${status['in-progress']}“, nach Umsetzung und Prüfung „${status['in-review']}“; „${status.done}“ setzt nur der Mensch.`, `- Keep the ticket status in \`${file}\`, in exactly these spellings: "${status['in-progress']}" when you start, "${status['in-review']}" after implementation and checks; only a human sets "${status.done}".`),
+    L(`- Ticketabschnitt = von seiner \`## Ticketnummer\`-Überschrift bis vor die nächste \`## \`-Überschrift. Nachweise unter \`${evidence}\` am Ende genau dieses Abschnitts einfügen, nie am Dateiende; danach prüfen (\`git diff\`), dass nur dieser Abschnitt geändert ist. Zeilennummern vor dem Ändern an der Datei prüfen.`, `- Ticket section = from its \`## ticket number\` heading up to the next \`## \` heading. Add evidence under \`${evidence}\` at the end of exactly this section, never at the end of the file; then check (\`git diff\`) that only this section changed. Verify line numbers against the file before editing.`),
     L(`- Der Tickettext steht oben vollständig: \`${file}\` nicht als Ganzes lesen; für Status und Nachweise nur den Ticketabschnitt öffnen${places ? ` (${places})` : ''}.`, `- The ticket text above is complete: do not read \`${file}\` as a whole; open only the ticket section for status and evidence${places ? ` (${places})` : ''}.`),
     ...(given.loaded?.length ? [L(`- Bereits geladen, nicht erneut lesen: ${given.loaded.join(', ')}.`, `- Already loaded, do not read again: ${given.loaded.join(', ')}.`)] : []),
     L('- Nur die genannten Verweise und die für die Aufgabe nötigen Dateien lesen; keine Analyse des gesamten Repositorys.', '- Read only the references named and the files the task needs; no analysis of the whole repository.'),

@@ -7,8 +7,9 @@ import { Gate, gatesFor } from '../quality/gates';
 import { AL_STANDARD_PATH, guidelinePath, guidelineSelection } from '../guidelines';
 import { allowsPackage, broadReading } from './conflicts';
 import { ConfirmedObject, namedObject, plain } from './standard';
-import { folderMap, MAX_RELEVANT, RelatedFile, relevantObjects } from './relevance';
+import { entryObjects, folderMap, MAX_ENTRIES, RelatedFile } from './relevance';
 import { carriesNothing } from './documents';
+import { asksForUi, changeText, excludesUi, isDocumentationOnly, isTicketMaintenance } from './intent';
 import { compactTicket, dependencyNames, openContradictions, standardObjects, subjectText } from './focus';
 import { isFinished, mission, ticketStatus } from './status';
 import { Ticket } from './ticket';
@@ -27,7 +28,7 @@ export interface ContextInput {
   /** Tickets the chosen ones depend on; one line each, never their text. */
   readonly prerequisites?: readonly { readonly id: string; readonly title: string; readonly status?: string }[];
   /** The project's harness: its gates, and whether its runner judges applicability from the changes. */
-  readonly harness?: { readonly gates: readonly Gate[]; readonly adaptive: boolean; readonly folder?: string };
+  readonly harness?: { readonly gates: readonly Gate[]; readonly adaptive: boolean; readonly folder?: string; readonly baseline?: boolean };
   /** Set when the chosen folder lies below the project root: all paths are relative to that root. */
   readonly base?: { readonly name: string; readonly chosen: string };
   /** Rules of other levels that apply in addition: above the root or next to the chosen app. */
@@ -36,6 +37,11 @@ export interface ContextInput {
   readonly confirmed?: readonly ConfirmedObject[];
   /** Why guessed standard objects could not be checked. */
   readonly unconfirmedBecause?: string;
+  /** Contradictions the ticket file shows, and prerequisites known to be missing. */
+  readonly clarify?: readonly string[];
+  /** Where the chosen tickets stand in their file, counted from 1. */
+  readonly sections?: { readonly file: string; readonly places: readonly { readonly id: string; readonly from: number; readonly to: number }[] };
+  readonly gaps?: readonly string[];
   /** Budget in characters. */
   readonly budget?: number;
   /**
@@ -46,6 +52,8 @@ export interface ContextInput {
 }
 export interface ContextPackage {
   readonly text: string;
+  /** The ticket asks for nothing but editing its own section. */
+  readonly ticketOnly?: boolean;
   readonly included: readonly string[];
   readonly omitted: readonly { readonly path: string; readonly reason: string }[];
   readonly missing: readonly string[];
@@ -69,7 +77,6 @@ export interface ContextUsage {
 
 export const STANDARD_PATH = 'docs/engineering/CONTROLADDIN_STANDARD.md';
 const BRIDGE_PATH = 'docs/engineering/CONTROLADDIN_BRIDGE.md';
-const UI_WORDS = /\bui\b|\bux\b|oberfläche|dashboard|cockpit|control ?add-?in|bridge|javascript|\bjs\b|\bcss\b|dialog|filter|drill-?down|diagramm|theme/i;
 const SECRET = /-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:password|client[-_]?secret|api[-_]?key|access[-_]?token)["']?\s*[:=]\s*["'][^"'$<{\s]{8,}["']/i;
 const MAX_PATHS = 100;
 
@@ -77,18 +84,22 @@ const MAX_PATHS = 100;
  * The harness decides which gates apply. A runner that judges the real changes gets the instruction to do
  * so; an older one runs everything, so nothing may be left out here.
  */
-function gateLines(gates: readonly Gate[], harness: boolean, adaptive: boolean, ui: boolean, folder: string | undefined, finished: boolean): string[] {
+function gateLines(gates: readonly Gate[], harness: boolean, adaptive: boolean, ui: boolean, folder: string | undefined, finished: boolean, baseline: readonly string[]): string[] {
   const manual = gates.filter(gate => gate.type === 'manual');
   const listed = adaptive && !ui ? manual.filter(gate => !gate.appliesTo) : manual;
   const automatic = gates.filter(gate => gate.type !== 'manual').map(gate => gate.id);
   return [
     ...(folder === undefined ? [] : [L(`- Das Harness liegt ${folder ? `in \`${folder}/\`` : 'im Projektstamm'}; Befehle dort ausführen.`, `- The harness lies ${folder ? `in \`${folder}/\`` : 'in the project root'}; run commands there.`)]),
     ...(finished ? [L('- Erneut ausführen nur, wenn du etwas änderst oder ein Nachweis fehlt oder veraltet ist.', '- Run again only if you change something or evidence is missing or outdated.')] : []),
-    ...(adaptive ? [L('- Vor der ersten Änderung `git rev-parse HEAD` merken. Prüfen mit `node harness/run.mjs --evidence --since <dieser Commit>`; das Harness wertet anhand der echten Änderungen aus, was gilt (`not_applicable` zählt nicht als bestanden).', '- Note `git rev-parse HEAD` before the first change. Verify with `node harness/run.mjs --evidence --since <that commit>`; the harness decides from the real changes what applies (`not_applicable` does not count as passed).')]
+    // A baseline tells the changes of this ticket from what was already uncommitted before.
+    ...(adaptive && baseline.length ? [L(`- Unmittelbar vor der ersten Änderung ${baseline.map(id => `\`node harness/run.mjs --baseline ${id}\``).join(', ')} ausführen${baseline.length > 1 ? ' (je Ticket vor dessen erster Änderung)' : ''}. Prüfen mit \`node harness/run.mjs --evidence --since-baseline <Ticketnummer>\`: Das Harness wertet nur die Änderungen seit diesem Stand aus (\`not_applicable\` zählt nicht als bestanden).`, `- Right before the first change run ${baseline.map(id => `\`node harness/run.mjs --baseline ${id}\``).join(', ')}${baseline.length > 1 ? ' (per ticket before its first change)' : ''}. Verify with \`node harness/run.mjs --evidence --since-baseline <ticket number>\`: the harness judges only the changes since that state (\`not_applicable\` does not count as passed).`),
+      L('- Die Prüfungen gelten dem ganzen Projekt: Fehler, die schon vorher bestanden, als vorbestehend benennen, weder verschweigen noch als behoben melden.', '- The checks judge the whole project: name errors that existed before as pre-existing, neither hide them nor report them as fixed.')]
+    : adaptive ? [L('- Vor der ersten Änderung `git rev-parse HEAD` merken. Prüfen mit `node harness/run.mjs --evidence --since <dieser Commit>`; das Harness wertet anhand der echten Änderungen aus, was gilt (`not_applicable` zählt nicht als bestanden).', '- Note `git rev-parse HEAD` before the first change. Verify with `node harness/run.mjs --evidence --since <that commit>`; the harness decides from the real changes what applies (`not_applicable` does not count as passed).')]
       : harness ? [L(`- \`node harness/run.mjs --evidence\` ist maßgeblich und führt die Pflichtgates aus (${automatic.length} automatisch).`, `- \`node harness/run.mjs --evidence\` is authoritative and runs the required gates (${automatic.length} automatic).`)]
         : [L(`- Pflichtgates: ${automatic.join(', ')}.`, `- Required gates: ${automatic.join(', ')}.`)]),
     ...(listed.length ? [L(`- Manuell Pflicht: ${listed.map(gate => gate.id).join(', ')}.`, `- Required manually: ${listed.map(gate => gate.id).join(', ')}.`)] : []),
     ...(listed.length < manual.length ? [L('- Weitere manuelle Prüfungen nur, wenn das Harness sie nach der Änderung verlangt.', '- Further manual checks only if the harness asks for them after the change.')] : []),
+    ...(harness ? [L('- Ergebnis je Gate steht in `harness/evidence/latest.json` (`pass`, `fail`, `blocked`, `not_applicable`). `harness/run.mjs` nicht lesen, außer das Harness selbst ist fehlerhaft oder wird geändert.', '- The result per gate is in `harness/evidence/latest.json` (`pass`, `fail`, `blocked`, `not_applicable`). Do not read `harness/run.mjs` unless the harness itself fails or is being changed.')] : []),
     L('- Nicht Ausgeführtes als offen melden, nie als bestanden.', '- Report what was not executed as open, never as passed.')
   ];
 }
@@ -123,8 +134,11 @@ export function buildContextPackage(input: ContextInput): ContextPackage {
 
   // Chosen by what the ticket asks for, not by the checklist every ticket carries.
   const subject = subjectText(input.ticket.title, input.ticket.body);
-  const addInUi = index.addIns.length > 0 && (UI_WORDS.test(subject) ||
-    selected.some(item => item.folder && index.addIns.some(addIn => addIn.file.startsWith(`${item.folder}/`))));
+  const documentationOnly = isDocumentationOnly(input.ticket.title, subject);
+  // Editing its own ticket needs neither code rules nor anything about the code.
+  const ticketOnly = isTicketMaintenance(input.ticket.title, subject);
+  const addInUi = !documentationOnly && !ticketOnly && index.addIns.length > 0 && (asksForUi(input.ticket.title, subject) ||
+    (!excludesUi(subject) && selected.some(item => item.folder && index.addIns.some(addIn => addIn.file.startsWith(`${item.folder}/`)))));
 
   const embed = (path: string, mandatory: boolean) => {
     const content = documents[path];
@@ -147,21 +161,24 @@ export function buildContextPackage(input: ContextInput): ContextPackage {
   for (const path of input.inherited?.required.filter(item => item.startsWith('../')) ?? []) embed(path, true);
   embed('AGENTS.md', true);
   for (const path of input.inherited?.required.filter(item => !item.startsWith('../')) ?? []) embed(path, true);
-  for (const path of input.inherited?.optional ?? []) embed(path, false);
+  for (const path of ticketOnly ? [] : input.inherited?.optional ?? []) embed(path, false);
   // AL rules and project conventions are never traded against the budget.
-  const topics = guidelineSelection(subject);
+  // Documentation needs no rules for writing code.
+  const topics = documentationOnly || ticketOnly ? { required: [], optional: [] } : guidelineSelection(changeText(subject));
   const conditions = new Map<string, string>();
-  embed(AL_STANDARD_PATH, true);
-  if (documents[AL_STANDARD_PATH] === undefined) warnings.push(L('AL-Entwicklungsstandard fehlt: über „Improve Project“ ergänzen.', 'AL development standard is missing: add it via "Improve Project".'));
+  if (!ticketOnly) embed(AL_STANDARD_PATH, true);
+  if (!ticketOnly && documents[AL_STANDARD_PATH] === undefined) warnings.push(L('AL-Entwicklungsstandard fehlt: über „Improve Project“ ergänzen.', 'AL development standard is missing: add it via "Improve Project".'));
   // Without the standard there is no topic table either; the project conventions still count.
-  const withStandard = documents[AL_STANDARD_PATH] !== undefined;
-  for (const path of ['docs/CONVENTIONS.md', ...(withStandard ? topics.required : [])]) embed(path, true);
+  const withStandard = !ticketOnly && documents[AL_STANDARD_PATH] !== undefined;
+  // Project conventions stay where they say something about tickets.
+  const conventions = !ticketOnly || /ticket/i.test(documents['docs/CONVENTIONS.md'] ?? '') ? ['docs/CONVENTIONS.md'] : [];
+  for (const path of [...conventions, ...(withStandard ? topics.required : [])]) embed(path, true);
   if (topics.required.some(path => path.endsWith('SECURITY.md'))) embed('docs/SECURITY.md', false);
   // Candidates are named with the moment to open them. A test checklist makes the test rules one.
   const testing = guidelinePath('al/TESTING.md');
   const candidates = [...topics.optional, ...(!topics.required.includes(testing) && !topics.optional.some(item => item.path === testing) && /^#{2,}\s*Tests\b/im.test(input.ticket.body)
     ? [{ path: testing, when: L('beim Schreiben von Tests', 'when writing tests') }] : [])];
-  for (const item of withStandard ? candidates : []) {
+  for (const item of withStandard && !documentationOnly ? candidates : []) {
     if (documents[item.path] === undefined) continue;
     conditions.set(item.path, item.when);
     embed(item.path, false);
@@ -179,7 +196,7 @@ export function buildContextPackage(input: ContextInput): ContextPackage {
   sections.push(ticketSection);
   const optional = [...selected.flatMap(item => (item.spec ? [moduleDocPath(item.spec)] : [])), ...dependencies.map(moduleDocPath),
     'docs/QUALITY.md', ...(addInUi ? [BRIDGE_PATH] : []), 'docs/PROJECT.md', 'docs/INTERFACES.md', 'docs/ARCHITECTURE.md'];
-  for (const path of optional) {
+  for (const path of ticketOnly ? [] : optional) {
     const content = documents[path];
     // A missing module document of a chosen module is still reported; other absent files are not.
     if (content === undefined) { if (path.startsWith('docs/modules/')) embed(path, false); continue; }
@@ -192,15 +209,15 @@ export function buildContextPackage(input: ContextInput): ContextPackage {
   if (required.length || optionalRefs.length) sections.unshift([L('## Regeln und Dokumente im Projekt', '## Rules and documents in the project'), '',
     ...(required.length ? [L('Vor der ersten Änderung lesen (Pflicht):', 'Read before the first change (required):'), ...required.map(path => `- ${path}`)] : []),
     ...(optionalRefs.length ? ['', L('Nur bei Bedarf lesen:', 'Read only if needed:'), ...optionalRefs.map(path => `- ${path}${conditions.has(path) ? ` – ${conditions.get(path)}` : ''}`)] : []),
-    '', ...readingNote(documents['AGENTS.md'], broad), ...(input.inherited?.required.length ? [L('Bei Abweichungen gilt die näher an der App liegende Regel; verbindliche übergeordnete Vorgaben bleiben gültig.', 'Where they differ, the rule closer to the app applies; binding higher-level requirements stay valid.')] : []), ''].join('\n'));
+    '', ...(ticketOnly && !broad.length ? [] : readingNote(documents['AGENTS.md'], broad)), ...(input.inherited?.required.length ? [L('Bei Abweichungen gilt die näher an der App liegende Regel; verbindliche übergeordnete Vorgaben bleiben gültig.', 'Where they differ, the rule closer to the app applies; binding higher-level requirements stay valid.')] : []), ''].join('\n'));
 
   const folders = [...selected.map(item => item.folder), ...dependencies.map(module => moduleFolder(input.spec!, module))].filter(Boolean) as string[];
   const inScope = (file: string) => !folders.length || folders.some(folder => file.startsWith(`${folder}/`));
   const all = [...new Set([...index.objects.map(object => object.file), ...index.modules.flatMap(module => module.files)])].filter(inScope).sort();
   // Named modules give the scope; without them only what the ticket text points to is listed.
   const standard = standardObjects(subject);
-  const hits = relevantObjects(`${subject}\n${standard.join('\n')}`, index.objects.filter(object => inScope(object.file)),
-    folders.length ? MAX_PATHS : MAX_RELEVANT * Math.min(3, input.ticket.ids?.length ?? 1));
+  const hits = entryObjects(subject, index.objects.filter(object => inScope(object.file)),
+    folders.length ? MAX_PATHS : MAX_ENTRIES * Math.min(3, input.ticket.ids?.length ?? 1));
   const confirmed = input.confirmed ?? [];
   const named = dependencyNames(input.ticket.body);
   const unmatched = named.filter(name => !confirmed.some(item => item.from === name));
@@ -216,7 +233,7 @@ export function buildContextPackage(input: ContextInput): ContextPackage {
   const gates = (input.harness?.gates ?? (input.spec ? gatesFor(input.spec).gates : [])).filter(gate => gate.required);
   // Only findings about files in scope (or app-wide ones) belong to this ticket.
   const issues = index.issues.filter(issue => !issue.path || sourcePaths.includes(issue.path) || /(^|\/)app\.json$/.test(issue.path)).slice(0, 20);
-  if (issues.length) sections.push([L('## Bekannte Hinweise aus der Analyse', '## Known findings of the analysis'), '', ...issues.map(issue => L(`- ${issue.path || '.'}: ${issue.message.replace(/ \(auch ([^)]+)\)/, (match, other: string) => (sourcePaths.includes(other) ? match : ' (auch außerhalb des Ticket-Umfangs)'))}`, `- ${issue.path || '.'}: ${issue.message.replace(/ \(also ([^)]+)\)/, (match, other: string) => (sourcePaths.includes(other) ? match : ' (also outside the ticket scope)'))}`)), ''].join('\n'));
+  if (issues.length && !ticketOnly) sections.push([L('## Bekannte Hinweise aus der Analyse', '## Known findings of the analysis'), '', ...issues.map(issue => L(`- ${issue.path || '.'}: ${issue.message.replace(/ \(auch ([^)]+)\)/, (match, other: string) => (sourcePaths.includes(other) ? match : ' (auch außerhalb des Ticket-Umfangs)'))}`, `- ${issue.path || '.'}: ${issue.message.replace(/ \(also ([^)]+)\)/, (match, other: string) => (sourcePaths.includes(other) ? match : ' (also outside the ticket scope)'))}`)), ''].join('\n'));
   // Each file once, with the objects it declares.
   const entry = (file: string) => {
     const objects = index.objects.filter(object => object.file === file)
@@ -228,9 +245,11 @@ export function buildContextPackage(input: ContextInput): ContextPackage {
   const related = (input.related ?? []).filter(item => !sourcePaths.includes(item.file));
   // A folder overview only helps in a large project where nothing pointed anywhere.
   const map = folders.length || sourcePaths.length || all.length <= 20 ? [] : folderMap(all, 6);
-  const open = openContradictions(input.ticket.body, index.objects, index.complete);
+  const open = [...openContradictions(input.ticket.body, index.objects, index.complete), ...(input.clarify ?? [])];
+  if (input.gaps?.length && !ticketOnly) sections.push([L('## Fehlende Voraussetzungen', '## Missing prerequisites'), '', ...input.gaps.map(text => `- ${text}`),
+    L('- Davon Abhängiges als blockiert dokumentieren; nicht danach suchen und keinen Ersatz beschaffen.', '- Document what depends on them as blocked; do not search for them and do not obtain a substitute.'), ''].join('\n'));
   if (open.length) sections.push([L('## Vor dem Start klären', '## Clarify before starting'), '', ...open.map(text => `- ${text}`), ''].join('\n'));
-  sections.push([folders.length ? L('## Gezielt lesen (Pfade, Inhalt nicht kopiert)', '## Read specifically (paths, content not copied)') : L('## Einstiegspunkte (aus dem Tickettext; Inhalt nicht kopiert)', '## Entry points (from the ticket text; content not copied)'), '',
+  if (!ticketOnly) sections.push([folders.length ? L('## Gezielt lesen (Pfade, Inhalt nicht kopiert)', '## Read specifically (paths, content not copied)') : L('## Einstiegspunkte (aus dem Tickettext; Inhalt nicht kopiert)', '## Entry points (from the ticket text; content not copied)'), '',
     ...(folders.length ? [] : [L('Unvollständig: Von hier aus auch Aufrufer, verwendete Objekte, Oberfläche und Tests prüfen, auch in anderen Ordnern.', 'Incomplete: from here also check callers, used objects, user interface and tests, also in other folders.'), '']),
     ...(sourcePaths.length ? sourcePaths.map(entry) : [folders.length ? L('- Keine Quelldateien zugeordnet.', '- No source files assigned.') : L('- Kein vorhandenes Objekt im Projekt passt zum Ticket.', '- No existing object in the project matches the ticket.')]),
     ...(unmatched.length ? ['', L(`Im Ticket als Abhängigkeit genannt, keinem Symbol zugeordnet${input.unconfirmedBecause ? ` (${input.unconfirmedBecause})` : ''}: ${unmatched.join(', ')}.`, `Named in the ticket as dependency, not assigned to a symbol${input.unconfirmedBecause ? ` (${input.unconfirmedBecause})` : ''}: ${unmatched.join(', ')}.`)] : []),
@@ -247,19 +266,33 @@ export function buildContextPackage(input: ContextInput): ContextPackage {
   const tickets = (input.ticket.ids ?? [input.ticket.id]).map((id, position) => ({ id, ...(statuses[position] ? { status: statuses[position] } : {}) }));
   const finished = tickets.every(ticket => isFinished(ticket.status));
   const harness = !!input.harness || !!input.spec?.features.includes('harness');
-  if (gates.length) sections.push([L('## Prüfungen', '## Checks'), '', ...gateLines(gates, harness, !!input.harness?.adaptive, addInUi, input.base ? input.harness?.folder : undefined, finished), ''].join('\n'));
+  sections.push([L('## Projektgrenzen', '## Project boundaries'), '',
+    L('- Nur in diesem Projekt und seinen konfigurierten Apps und Abhängigkeiten arbeiten und suchen. Keine anderen Projekte, Nutzerordner oder den ganzen Rechner durchsuchen (z. B. `find /`, `find ~`, `mdfind`).', '- Work and search only inside this project and its configured apps and dependencies. Do not search other projects, user folders or the whole machine (e.g. `find /`, `find ~`, `mdfind`).'),
+    L('- Keine Symbolpakete oder Quellcodes aus anderen Projekten verwenden oder kopieren, außer der Benutzer erlaubt es ausdrücklich.', '- Do not use or copy symbol packages or source code from other projects unless the user explicitly allows it.'), ''].join('\n'));
+  if (documentationOnly) sections.push([L('## Aufgabenart', '## Kind of task'), '', L('- Reine Dokumentation: keine AL-, Skript- oder Konfigurationsdateien ändern; Quellcode nur lesen, um ihn richtig zu beschreiben.', '- Documentation only: change no AL, script or configuration files; read source code only to describe it correctly.'), ''].join('\n'));
+  if (ticketOnly) {
+    const places = input.sections?.places ?? [];
+    sections.push([L('## Aufgabenart', '## Kind of task'), '',
+      L('- Reine Ticketpflege: ausschließlich den eigenen Ticketabschnitt bearbeiten; Quellcode, Dokumentation, Konfiguration und andere Tickets nicht ändern.', '- Ticket maintenance only: edit the own ticket section and nothing else; do not change source code, documentation, configuration or other tickets.'),
+      ...places.map(place => L(`- ${place.id}: Abschnitt in \`${input.sections!.file}\`, Zeile ${place.from} bis ${place.to} (vor dem Ändern an der Datei prüfen).`, `- ${place.id}: section in \`${input.sections!.file}\`, line ${place.from} to ${place.to} (verify against the file before editing).`)),
+      L('- Status- und Datumsschreibweise der Ticketdatei beibehalten; „erledigt“ setzt nur der Mensch.', '- Keep the status and date spelling of the ticket file; only a human sets "done".'), ''].join('\n'));
+    sections.push([L('## Prüfungen', '## Checks'), '',
+      L('- Am Diff prüfen, dass nur der eigene Ticketabschnitt geändert ist.', '- Check in the diff that only the own ticket section changed.'),
+      ...(harness ? [L('- `node harness/run.mjs` nur ausführen, wenn AGENTS.md oder das Ticket es verlangen; Build, Analyzer und Oberflächentests sind hier nicht anwendbar.', '- Run `node harness/run.mjs` only if AGENTS.md or the ticket requires it; build, analyzers and interface tests do not apply here.')] : []),
+      L('- Nicht Ausgeführtes als offen melden, nie als bestanden.', '- Report what was not executed as open, never as passed.'), ''].join('\n'));
+  } else if (gates.length) sections.push([L('## Prüfungen', '## Checks'), '', ...gateLines(gates, harness, !!input.harness?.adaptive, addInUi, input.base ? input.harness?.folder : undefined, finished, input.harness?.baseline ? tickets.map(ticket => ticket.id) : []), ''].join('\n'));
   else sections.push([L('## Prüfungen', '## Checks'), '', L('- Kein anwendbares Harness gefunden: keine Gate-Befehle erfinden. Build und Tests so weit ausführen, wie das Projekt es vorsieht, und Offenes benennen.', '- No applicable harness found: do not invent gate commands. Run build and tests as far as the project provides them and name what stays open.'), ''].join('\n'));
 
   const header = [L('# Kontextpaket', '# Context package'), '',
-    L(`Auftrag: ${mission(tickets, gates.length > 0)}`, `Task: ${mission(tickets, gates.length > 0)}`),
+    L(`Auftrag: ${mission(tickets, gates.length > 0 && !ticketOnly)}`, `Task: ${mission(tickets, gates.length > 0 && !ticketOnly)}`),
     ...(input.base ? [L(`Alle Pfade sind relativ zum Projektstamm \`${input.base.name}/\`; gewählter Ordner: \`${input.base.chosen}/\`. Liegt dein Arbeitsordner dort, liegt der Projektstamm darüber.`, `All paths are relative to the project root \`${input.base.name}/\`; chosen folder: \`${input.base.chosen}/\`. If your working folder is there, the project root is above it.`)] : []),
     ...(input.reference ? [L('Der Ticketstand steht unten; die Ticketdatei nicht als Ganzes lesen.', 'The ticket state is below; do not read the ticket file as a whole.')] : []),
     ...(omitted.length ? ['', L('Ausgelassen:', 'Omitted:'), ...omitted.map(item => `- ${item.path}: ${item.reason}`)] : []),
-    ...(missing.length ? ['', L('Fehlend/unbekannt:', 'Missing/unknown:'), ...missing.map(item => `- ${item}`)] : []), ''].join('\n');
+    ...(missing.length && !ticketOnly ? ['', L('Fehlend/unbekannt:', 'Missing/unknown:'), ...missing.map(item => `- ${item}`)] : []), ''].join('\n');
   const text = [header, ...sections].join('\n');
   if (text.length > budget) warnings.push(L(`Budget von ${budget} Zeichen überschritten (${text.length}); Pflichtinhalte werden nie gekürzt.`, `Budget of ${budget} characters exceeded (${text.length}); required content is never shortened.`));
   const usage = { budget, mandatory: shares.mandatory, optional: shares.optional, duplicates, droppedForBudget: shares.dropped, overflow: Math.max(0, text.length - budget) };
-  return { text, included, omitted, missing, warnings, usage, measurement: { ...measure([text]), files: included.length }, baseline: measure([...Object.values(documents), input.ticket.body]), sourcePaths };
+  return { text, ...(ticketOnly ? { ticketOnly } : {}), included, omitted, missing, warnings, usage, measurement: { ...measure([text]), files: included.length }, baseline: measure([...Object.values(documents), input.ticket.body]), sourcePaths };
 }
 
 /** Sections of level three that several tickets repeat word for word (test and approval lists) appear once. */

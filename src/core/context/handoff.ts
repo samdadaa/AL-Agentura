@@ -5,10 +5,10 @@ export interface Adapter { readonly id: 'claude' | 'copilot'; readonly label: st
 /** Thin pointers to the shared AGENTS.md; no duplicated rule sets. */
 export const ADAPTERS: readonly Adapter[] = [
   { id: 'claude', label: 'Claude Code (CLAUDE.md)', path: 'CLAUDE.md', content: '@AGENTS.md\n',
-    note: L('Nutzt die Import-Schreibweise von CLAUDE.md; mit Ihrer Version nicht geprüft.', 'Uses the import syntax of CLAUDE.md; not verified with your version.') },
+    get note() { return L('Nutzt die Import-Schreibweise von CLAUDE.md; mit Ihrer Version nicht geprüft.', 'Uses the import syntax of CLAUDE.md; not verified with your version.'); } },
   { id: 'copilot', label: 'GitHub Copilot (.github/copilot-instructions.md)', path: '.github/copilot-instructions.md',
-    content: L('Lies und befolge `AGENTS.md` im Repository-Stamm. Bearbeite nur das ausdrücklich ausgewählte Ticket.\n', 'Read and follow `AGENTS.md` in the repository root. Work only on the explicitly selected ticket.\n'),
-    note: L('Dateikonvention von Copilot; Wirkung in Ihrer Umgebung nicht geprüft.', 'File convention of Copilot; effect in your environment not verified.') }
+    get content() { return L('Lies und befolge `AGENTS.md` im Repository-Stamm. Bearbeite nur das ausdrücklich ausgewählte Ticket.\n', 'Read and follow `AGENTS.md` in the repository root. Work only on the explicitly selected ticket.\n'); },
+    get note() { return L('Dateikonvention von Copilot; Wirkung in Ihrer Umgebung nicht geprüft.', 'File convention of Copilot; effect in your environment not verified.'); } }
 ];
 // Codex reads AGENTS.md directly, so it needs no additional file.
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // AL Agentura quality gate runner (contract version 1). No dependencies.
-// Usage: node harness/run.mjs [--root DIR] [--gate ID]... [--static|--build|--automated] [--since COMMIT] [--list] [--json] [--evidence] [--status] [--doctor]
+// Usage: node harness/run.mjs [--root DIR] [--gate ID]... [--static|--build|--automated] [--since COMMIT] [--baseline TICKET [--fresh]] [--since-baseline TICKET] [--list] [--json] [--evidence] [--status] [--doctor]
 // Exit: 0 all required gates pass, 1 a gate failed, 2 required gate blocked/skipped, 3 cancelled, 4 configuration error.
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -425,10 +425,10 @@ async function runGate(root, config, gate, context) {
 
 export const configHash = root => createHash('sha256').update(fs.readFileSync(path.join(root, 'harness/harness.config.json'))).digest('hex');
 /** Refuse to write through links that lead outside the project. */
-function evidenceFile(root) {
+function evidenceFile(root, name = 'latest.json') {
   const directory = path.join(root, 'harness/evidence');
   fs.mkdirSync(directory, { recursive: true });
-  const file = path.join(directory, 'latest.json');
+  const file = path.join(directory, name);
   if (fs.realpathSync(directory) !== directory || (fs.existsSync(file) && fs.lstatSync(file).isSymbolicLink())) throw new Error(L('Nachweisziel ist ein Symlink.', 'The evidence target is a symlink.'));
   return file;
 }
@@ -454,8 +454,72 @@ export function changedFiles(root, since) {
   return [...new Set(`${diff.stdout}\n${added.stdout}`.split('\n').filter(file => file && !file.startsWith('harness/evidence/')))];
 }
 
+const BASELINES = 20, BASELINE_DAYS = 14, KEPT_LIMIT = 4 * 1024 * 1024;
+const digest = (root, file) => createHash('sha256').update(fs.readFileSync(path.join(root, file))).digest('hex');
+const projectFiles = root => walk(root).filter(file => !file.startsWith('harness/evidence/'));
+function baselineName(id) {
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/.test(id || '')) throw new Error(L('Ausgangsstand: Ticketnummer angeben (z. B. --baseline AL-012).', 'Baseline: give the ticket number (e.g. --baseline AL-012).'));
+  return `baseline-${id}.json`;
+}
+/** Files that differ from the last commit; undefined without Git. */
+function uncommitted(root) {
+  const head = spawnSync('git', ['-C', root, 'rev-parse', '--verify', 'HEAD'], { encoding: 'utf8' });
+  const files = head.status === 0 ? changedFiles(root, 'HEAD') : undefined;
+  return files ? { head: head.stdout.trim(), files } : undefined;
+}
+
+/**
+ * The state right before the work on a ticket, as content hashes: what was already changed then is not the
+ * ticket's change. No commit, no index; old and surplus baselines are removed. An existing one is kept, so
+ * that a second call during the work cannot hide what was done so far.
+ */
+export function writeBaseline(root, id, { fresh = false, now = new Date() } = {}) {
+  const file = evidenceFile(root, baselineName(id)), directory = path.dirname(file);
+  const others = fs.readdirSync(directory).filter(name => /^baseline-.+\.json$/.test(name) && name !== path.basename(file))
+    .map(name => ({ name, time: fs.lstatSync(path.join(directory, name)).mtimeMs })).sort((a, b) => b.time - a.time);
+  others.forEach((other, position) => { if (position >= BASELINES - 1 || now.getTime() - other.time > BASELINE_DAYS * 86400000) fs.rmSync(path.join(directory, other.name), { force: true }); });
+  if (!fresh && fs.existsSync(file)) {
+    const stored = readBaseline(root, id);
+    if (stored && now.getTime() - Date.parse(stored.created) <= BASELINE_DAYS * 86400000) return { ...stored, kept: true };
+  }
+  const git = uncommitted(root);
+  const files = Object.fromEntries(projectFiles(root).map(name => [name, digest(root, name)]));
+  // Old AL content is needed to see what a change removed. Git has it for unchanged files; the others are kept here.
+  const contents = {};
+  let size = 0;
+  for (const name of Object.keys(files).filter(name => /\.al$/i.test(name) && (!git || git.files.includes(name)))) {
+    const text = read(root, name);
+    if (size + text.length > KEPT_LIMIT) break;
+    contents[name] = text;
+    size += text.length;
+  }
+  const baseline = { id, created: now.toISOString(), ...(git ? { head: git.head, preexisting: git.files } : {}), files, contents };
+  fs.writeFileSync(file, JSON.stringify(baseline) + '\n');
+  return baseline;
+}
+
+export function readBaseline(root, id) {
+  try {
+    const value = JSON.parse(fs.readFileSync(path.join(root, 'harness/evidence', baselineName(id)), 'utf8'));
+    return value && value.id === id && value.files && typeof value.files === 'object' ? value : undefined;
+  } catch { return undefined; }
+}
+
+/** New, changed and deleted files since the baseline. */
+export function changedSince(root, baseline) {
+  const current = new Set(projectFiles(root));
+  return [...new Set([...Object.keys(baseline.files), ...current])].filter(file => !current.has(file) || !Object.hasOwn(baseline.files, file) || digest(root, file) !== baseline.files[file]).sort();
+}
+
 /** The file as it was at `since`: removing a permission or a usercontrol is a change of that kind, too. */
 function before(root, since, file) {
+  if (typeof since === 'object') {
+    if (!Object.hasOwn(since.files, file)) return ''; // new since then
+    if (Object.hasOwn(since.contents, file)) return since.contents[file];
+    const shown = spawnSync('git', ['-C', root, 'show', `${since.head}:./${file}`], { maxBuffer: 16 * 1024 * 1024 });
+    if (!since.head || shown.status !== 0 || createHash('sha256').update(shown.stdout).digest('hex') !== since.files[file]) throw new Error(L(`Alter Stand nicht lesbar: ${file}`, `Old version not readable: ${file}`));
+    return shown.stdout.toString('utf8');
+  }
   const git = args => spawnSync('git', ['-C', root, ...args], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
   if (!since || git(['cat-file', '-e', `${since}:./${file}`]).status !== 0) return ''; // new since then
   const shown = git(['show', `${since}:./${file}`]);
@@ -495,17 +559,26 @@ const SCOPES = { static: ['text', 'command'], build: ['text', 'command', 'symbol
  * scope 'automated': manual gates stay listed as open but do not count (CI).
  * scope 'build' adds nothing that needs a sandbox; 'static' needs no AL tools at all.
  */
-export async function run(root, { gates = [], automated = false, scope = automated ? 'automated' : 'all', since, signal = new AbortController().signal } = {}) {
+export async function run(root, { gates = [], automated = false, scope = automated ? 'automated' : 'all', since, sinceBaseline, signal = new AbortController().signal } = {}) {
   const config = loadConfig(root);
   for (const id of gates) if (!config.gates.some(g => g.id === id)) throw new Error(L(`Unbekanntes Gate: ${id}`, `Unknown gate: ${id}`));
   const results = [];
   const context = { signal, results, fingerprint: fingerprint(root) };
-  const changed = changedFiles(root, since);
+  // A missing baseline makes the changes unknown, so every gate applies.
+  const baseline = sinceBaseline === undefined ? undefined : readBaseline(root, sinceBaseline);
+  const changed = sinceBaseline === undefined ? changedFiles(root, since) : baseline && changedSince(root, baseline);
+  const from = baseline ?? since;
+  const label = sinceBaseline === undefined ? since : L(`dem Ausgangsstand ${sinceBaseline}`, `the baseline ${sinceBaseline}`);
+  // What a run does not judge keeps its last known result; it is neither fixed nor forgotten.
+  let previous = [];
+  try { previous = JSON.parse(fs.readFileSync(path.join(root, 'harness/evidence/latest.json'), 'utf8')).results ?? []; } catch { /* none */ }
   for (const gate of config.gates) {
     const base = { id: gate.id, title: gate.title || gate.id, kind: kindOf(gate), scope: gate.scope || L('Projekt', 'Project'), required: gate.required };
     if (signal.aborted) { results.push({ ...base, status: 'cancelled', reason: L('Abgebrochen.', 'Cancelled.'), durationMs: 0 }); continue; }
-    if (!applies(root, gate, changed, since)) {
-      results.push({ ...base, status: 'not_applicable', reason: L(`Keine passende Änderung seit ${since} (${changed.length} geänderte Dateien).`, `No matching change since ${since} (${changed.length} changed files).`), durationMs: 0 });
+    if (!applies(root, gate, changed, from)) {
+      const known = previous.find(item => item.id === gate.id);
+      const last = ['fail', 'blocked'].includes(known?.status) ? known.status : known?.lastKnown;
+      results.push({ ...base, status: 'not_applicable', ...(last ? { lastKnown: last } : {}), reason: L(`Keine passende Änderung seit ${label} (${changed.length} geänderte Dateien).`, `No matching change since ${label} (${changed.length} changed files).`), durationMs: 0 });
       continue;
     }
     const outside = gate.type === 'manual' ? scope !== 'all' && L('Manuelle Prüfung; separat nachzuweisen.', 'Manual check; to be proven separately.')
@@ -521,7 +594,12 @@ export async function run(root, { gates = [], automated = false, scope = automat
   const revision = fingerprint(root);
   return { contractVersion: CONTRACT_VERSION, date: new Date().toISOString(), node: process.version, platform: process.platform,
     fingerprint: context.fingerprint, stale: revision !== context.fingerprint, status: overall(results) === 'pass' && revision !== context.fingerprint ? 'blocked' : overall(results), scope,
-    ...(since ? { since, changesKnown: changed !== undefined } : {}),
+    ...(since && sinceBaseline === undefined ? { since, changesKnown: changed !== undefined } : {}),
+    ...(sinceBaseline === undefined ? {} : { baseline: sinceBaseline, changesKnown: changed !== undefined, ...(baseline ? {
+      baselineCreated: baseline.created, changed: changed.slice(0, 200),
+      // Changed before the work started: untouched since, or changed again and then not attributable line by line.
+      preexisting: (baseline.preexisting ?? []).filter(file => !changed.includes(file)).slice(0, 200),
+      overlapping: (baseline.preexisting ?? []).filter(file => changed.includes(file)).slice(0, 200) } : {}) }),
     notExecutedRequired: results.filter(r => r.required && r.status === 'skipped').map(r => r.id), results };
 }
 
@@ -530,6 +608,12 @@ async function main(argv) {
   const root = fs.realpathSync(option('--root')[0] || process.cwd());
   if (argv.includes('--doctor')) { console.log(JSON.stringify(doctor(root), null, argv.includes('--json') ? 0 : 2)); return 0; }
   if (argv.includes('--list')) { for (const g of loadConfig(root).gates) console.log(`${g.id}\t${g.required ? L('Pflicht', 'required') : 'optional'}\t${g.type}`); return 0; }
+  if (argv.includes('--baseline')) {
+    const stored = writeBaseline(root, option('--baseline')[0], { fresh: argv.includes('--fresh') });
+    console.log(stored.kept ? L(`Ausgangsstand ${stored.id} vom ${stored.created} bleibt erhalten (neu nur mit --fresh).`, `Baseline ${stored.id} of ${stored.created} is kept (replace only with --fresh).`)
+      : L(`Ausgangsstand ${stored.id} festgehalten: ${Object.keys(stored.files).length} Dateien${stored.preexisting ? `, davon ${stored.preexisting.length} schon vorher geändert` : '; ohne Git ist früher Geändertes nicht benennbar'}.`, `Baseline ${stored.id} recorded: ${Object.keys(stored.files).length} files${stored.preexisting ? `, ${stored.preexisting.length} of them already changed before` : '; without Git earlier changes cannot be named'}.`));
+    return 0;
+  }
   const evidence = path.join(root, 'harness/evidence/latest.json');
   if (argv.includes('--status')) {
     if (!fs.existsSync(evidence)) { console.log(L('Kein Nachweis vorhanden.', 'No evidence present.')); return 2; }
@@ -542,13 +626,16 @@ async function main(argv) {
   const abort = new AbortController();
   for (const name of ['SIGINT', 'SIGTERM']) process.on(name, () => abort.abort());
   const scope = argv.includes('--static') ? 'static' : argv.includes('--build') ? 'build' : argv.includes('--automated') ? 'automated' : 'all';
-  const report = await run(root, { gates: option('--gate'), scope, since: option('--since')[0], signal: abort.signal });
+  const report = await run(root, { gates: option('--gate'), scope, since: option('--since')[0], ...(argv.includes('--since-baseline') ? { sinceBaseline: option('--since-baseline')[0] ?? '' } : {}), signal: abort.signal });
   if (argv.includes('--evidence')) fs.writeFileSync(evidenceFile(root), JSON.stringify(report, null, 2) + '\n');
   if (argv.includes('--json')) console.log(JSON.stringify(report));
   else {
     for (const r of report.results) console.log(`${r.status.toUpperCase().padEnd(9)} ${r.id} [${r.required ? L('Pflicht', 'required') : 'optional'}]: ${r.reason}${r.file ? ` [${r.file}]` : ''}${r.status !== 'pass' && r.next ? ` → ${r.next}` : ''}`);
     console.log(L(`\nGesamt: ${report.status}; Fingerprint ${report.fingerprint.slice(0, 12)}`, `\nOverall: ${report.status}; fingerprint ${report.fingerprint.slice(0, 12)}`));
-    if (report.changesKnown === false) console.log(L(`Änderungen seit „${report.since}“ nicht ermittelbar; alle Prüfungen gelten als anwendbar.`, `Changes since "${report.since}" cannot be determined; all checks count as applicable.`));
+    if (report.changesKnown === false) console.log(L(`Änderungen seit „${report.since ?? report.baseline}“ nicht ermittelbar; alle Prüfungen gelten als anwendbar.`, `Changes since "${report.since ?? report.baseline}" cannot be determined; all checks count as applicable.`));
+    if (report.changed) console.log(L(`Seit dem Ausgangsstand ${report.baseline}: ${report.changed.length} Dateien geändert. Schon vorher geändert und unberührt: ${report.preexisting.length}.${report.overlapping.length ? ` Vorher und jetzt geändert (Zuordnung nur je Datei): ${report.overlapping.join(', ')}.` : ''} Die Prüfungen selbst beurteilen immer das ganze Projekt.`, `Since the baseline ${report.baseline}: ${report.changed.length} files changed. Changed before and untouched: ${report.preexisting.length}.${report.overlapping.length ? ` Changed before and now (attributed per file only): ${report.overlapping.join(', ')}.` : ''} The checks themselves always judge the whole project.`));
+    const open = report.results.filter(r => r.lastKnown).map(r => `${r.id} (${r.lastKnown})`);
+    if (open.length) console.log(L(`In diesem Lauf nicht beurteilt, zuletzt nicht bestanden: ${open.join(', ')}.`, `Not judged in this run, last not passed: ${open.join(', ')}.`));
     if (report.notExecutedRequired.length) console.log(L(`Nicht ausgeführte Pflichtprüfungen (${report.notExecutedRequired.length}): ${report.notExecutedRequired.join(', ')}. Das Ergebnis gilt nur für die ausgeführten Prüfungen.`, `Required checks not executed (${report.notExecutedRequired.length}): ${report.notExecutedRequired.join(', ')}. The result applies only to the executed checks.`));
   }
   return exitCode(report.status);

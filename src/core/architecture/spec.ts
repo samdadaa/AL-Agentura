@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { ALConfiguration, validateALConfiguration } from '../alConfiguration';
 import { validateProjectName } from '../newProject';
 import { array, boolean, fail, fields, id, object, parseJsonData, pathKey, string, unique, validatePathSegment, validateRelativePath } from '../templateValidation';
-import { L } from '../locale';
+import { L, labels, Language } from '../locale';
 
 export const SPEC_VERSION = 1;
 export const DISTRIBUTIONS = ['pte', 'appsource', 'open'] as const;
@@ -10,11 +10,12 @@ export type Distribution = typeof DISTRIBUTIONS[number];
 export const SPEC_FILE = 'al-agentura.json';
 export const FEATURES = ['controladdin', 'api', 'reports', 'translations', 'background', 'test-app', 'ui-tests', 'harness', 'test-data', 'ci'] as const;
 export type Feature = typeof FEATURES[number];
-export const FEATURE_LABELS: Readonly<Record<Feature, string>> = {
-  'controladdin': 'ControlAddIn (JS/CSS/Assets)', 'api': 'API / Integration', 'reports': 'Reports / RDLC', 'translations': L('Übersetzungen', 'Translations'),
-  'background': L('Hintergrundprozesse', 'Background processes'), 'test-app': L('Separate Test-App', 'Separate test app'), 'ui-tests': 'UI-Tests', 'harness': L('Harness und Quality Gates', 'Harness and quality gates'),
-  'test-data': L('Testdatenstrategie', 'Test data strategy'), 'ci': 'CI-Beispiel'
-};
+export const FEATURE_LABELS: Readonly<Record<Feature, string>> = labels<Feature>({
+  'controladdin': ['ControlAddIn (JS/CSS/Assets)', 'ControlAddIn (JS/CSS/Assets)'], 'api': ['API / Integration', 'API / Integration'],
+  'reports': ['Reports / RDLC', 'Reports / RDLC'], 'translations': ['Übersetzungen', 'Translations'], 'background': ['Hintergrundprozesse', 'Background processes'],
+  'test-app': ['Separate Test-App', 'Separate test app'], 'ui-tests': ['UI-Tests', 'UI-Tests'], 'harness': ['Harness und Quality Gates', 'Harness and quality gates'],
+  'test-data': ['Testdatenstrategie', 'Test data strategy'], 'ci': ['CI-Beispiel', 'CI-Beispiel']
+});
 export const OBJECT_TYPES = ['Tables', 'TableExtensions', 'Pages', 'PageExtensions', 'Codeunits', 'Reports', 'ReportExtensions', 'Queries', 'XmlPorts',
   'Enums', 'EnumExtensions', 'Interfaces', 'PermissionSets', 'Profiles'] as const;
 export const GLOBAL_LAYOUTS = ['flat', 'by-object-type', 'modular', 'hybrid'] as const;
@@ -53,6 +54,8 @@ export interface ArchitectureSpec {
   /** Object prefix/suffix; '' = not decided. */
   readonly affix: string;
   readonly testLibraries: boolean;
+  /** Language of the generated documents; recorded for new projects, otherwise read from the project files. */
+  readonly language?: Language;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -132,7 +135,7 @@ export function validateSpec(value: unknown, uuid: () => string = randomUUID): A
   const data = object(value, L('Spezifikation', 'Specification'));
   if (data.schemaVersion !== SPEC_VERSION) fail('version', L(`Nicht unterstützte Spec-Version; erwartet ${SPEC_VERSION}. Neuere Versionen werden nicht geraten.`, `Unsupported spec version; expected ${SPEC_VERSION}. Newer versions are not guessed.`));
   fields(data, ['schemaVersion', 'name', 'description', 'layout', 'objectTypes', 'modules', 'apps', 'features', 'recommended', 'folders', 'controlAddIn', 'unknowns',
-    'goal', 'processes', 'interfaces', 'decisions', 'standards', 'distribution', 'affix', 'testLibraries'], L('Spezifikation', 'Specification'));
+    'goal', 'processes', 'interfaces', 'decisions', 'standards', 'distribution', 'affix', 'testLibraries', 'language'], L('Spezifikation', 'Specification'));
   const name = string(data.name, 'name');
   validateProjectName(name);
   const layout = choice(data.layout, GLOBAL_LAYOUTS, 'layout', 'flat');
@@ -215,7 +218,8 @@ export function validateSpec(value: unknown, uuid: () => string = randomUUID): A
     processes: statements(data.processes, 'processes'), interfaces: statements(data.interfaces, 'interfaces'),
     decisions: statements(data.decisions, 'decisions'), standards: statements(data.standards, 'standards'),
     distribution: choice(data.distribution, DISTRIBUTIONS, 'distribution', 'open'), affix,
-    testLibraries: data.testLibraries === undefined ? true : boolean(data.testLibraries, 'testLibraries')
+    testLibraries: data.testLibraries === undefined ? true : boolean(data.testLibraries, 'testLibraries'),
+    ...(data.language === undefined ? {} : { language: choice(data.language, ['de', 'en'] as const, 'language', 'de') })
   };
 }
 

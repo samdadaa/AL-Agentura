@@ -47,7 +47,7 @@ export function gatesFor(spec: ArchitectureSpec): HarnessConfig {
   ];
   const interactive = spec.controlAddIn.interactive;
   const addIn = spec.features.includes('controladdin');
-  if (spec.apps.some(app => app.al)) gates.push({ ...builtin('symbols', L('Symbolpakete', 'Symbol packages'), 'AL'), kind: 'symbols' });
+  if (spec.apps.some(app => app.al)) gates.push({ ...builtin('symbols', L('Symbolpakete', 'Symbol packages'), 'AL'), kind: 'symbols', appliesTo: CODE_CHANGE });
   // Test apps need the built app as a symbol package, so they come last.
   const ordered = [...spec.apps].sort((a, b) => Number(a.role === 'test') - Number(b.role === 'test'));
   const builds: string[] = [];

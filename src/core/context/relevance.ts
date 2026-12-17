@@ -1,8 +1,12 @@
+import { changeText } from './intent';
+import { standardObjects } from './focus';
 /** Which objects a ticket is about. Text matching only; deterministic and pure. */
 import { IndexedObject } from '../intelligence/index';
 import { L } from '../locale';
 
 export const MAX_RELEVANT = 15;
+/** Entry points named per ticket; the rest is found from them. */
+export const MAX_ENTRIES = 6;
 /** A file that uses entry objects, and which ones. */
 export interface RelatedFile { readonly file: string; readonly uses: readonly string[] }
 /** A word that occurs in more than this share of all objects (a prefix such as "SW") says nothing. */
@@ -38,6 +42,17 @@ export function relevantObjects(text: string, objects: readonly IndexedObject[],
   }).filter(item => item.score > 0)
     .sort((a, b) => b.score - a.score || (a.object.file < b.object.file ? -1 : 1))
     .slice(0, limit).map(item => item.object);
+}
+
+const PERMISSIONS = /berechtig|permission|entitlement/i;
+/**
+ * Where to start for a ticket: excluded and purely describing lines do not count, permission sets only when
+ * rights are asked for, and and only the best matches are named.
+ */
+export function entryObjects(subject: string, objects: readonly IndexedObject[], limit = MAX_ENTRIES): readonly IndexedObject[] {
+  const text = changeText(subject);
+  const wanted = PERMISSIONS.test(text) ? objects : objects.filter(object => !/^permissionset/i.test(object.type));
+  return relevantObjects(`${text}\n${standardObjects(text).join('\n')}`, wanted, limit);
 }
 
 /** Where code lives, as a starting point when the ticket names nothing: folders with their file counts. */

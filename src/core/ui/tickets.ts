@@ -2,7 +2,8 @@ import { AgentInfo, agentOption, sendLabel, usableAgents } from '../agents/model
 import { ViewSection } from '../tickets/view';
 import { NumberingMode, Priority, PRIORITIES, PRIORITY_LABELS, Status, STATUSES, STATUS_LABELS } from '../tickets/model';
 import { Action, Block, Option, Page, Row, Tone, RowCell } from './model';
-import { L } from '../locale';
+import { Finding } from '../tickets/integrity';
+import { L, language } from '../locale';
 
 const LIMIT = 60000;
 const PRIORITY_TONE: Partial<Record<Priority, Tone>> = { critical: 'error', high: 'warn' };
@@ -73,6 +74,8 @@ export interface ListData {
   readonly duplicates: readonly string[]; readonly notice?: Notice; readonly problem?: string;
   /** A code fence is not closed: tickets below it may be hidden and nothing is written. */
   readonly unclosed?: boolean;
+  /** Contradictions the file shows; reported, never repaired. */
+  readonly findings?: readonly Finding[];
   readonly dates?: DateFilter;
   /** The instructions for agents do not name the ticket format yet. */
   readonly offerFormat?: boolean;
@@ -96,7 +99,7 @@ function statusCell(ticket: TicketRow, locked: boolean): RowCell {
   const text = ticket.statusText ?? '–';
   const tone = ticket.status ? STATUS_TONE[ticket.status] : ticket.statusText ? 'muted' as const : undefined;
   if (locked) return { text, ...(tone ? { tone } : {}) };
-  const options: Option[] = [...(ticket.status ? [] : [{ id: '', label: text }]), ...STATUSES.map(id => ({ id, label: STATUS_LABELS.en[id] }))];
+  const options: Option[] = [...(ticket.status ? [] : [{ id: '', label: text }]), ...STATUSES.map(id => ({ id, label: STATUS_LABELS[language()][id] }))];
   return { text, ...(tone ? { tone } : {}), choice: { id: `rowStatus:${ticket.key}`, label: `Status ${ticket.id}`,
     options: options.map(option => ({ ...option, selected: option.id === (ticket.status ?? '') })) } };
 }
@@ -133,10 +136,11 @@ export function ticketListPage(data: ListData): Page {
       data.duplicates.length ? { kind: 'callout', tone: 'error', title: L('Doppelte Ticketnummern', 'Duplicate ticket numbers'),
         text: L(`${data.duplicates.join('; ')}. Bitte in der Datei von Hand auflösen (z. B. nach einem Git-Merge); AL Agentura nummeriert nichts um.`, `${data.duplicates.join('; ')}. Please resolve this by hand in the file (e.g. after a Git merge); AL Agentura renumbers nothing.`) } : none,
       data.unclosed ? unclosedBlock : none,
+      findingsBlock(data.findings, true),
       ...scopeBlocks(data.scope),
       { kind: 'field', id: 'search', label: L('Suche', 'Search'), value: data.search, placeholder: L('Nummer oder Titel', 'Number or title'), live: true },
-      choice('statusFilter', 'Status', [...all, ...STATUSES.map(id => ({ id, label: STATUS_LABELS.en[id] }))], data.statusFilter),
-      choice('priorityFilter', L('Priorität', 'Priority'), [...all, ...PRIORITIES.map(id => ({ id, label: PRIORITY_LABELS.en[id] }))], data.priorityFilter),
+      choice('statusFilter', 'Status', [...all, ...STATUSES.map(id => ({ id, label: STATUS_LABELS[language()][id] }))], data.statusFilter),
+      choice('priorityFilter', L('Priorität', 'Priority'), [...all, ...PRIORITIES.map(id => ({ id, label: PRIORITY_LABELS[language()][id] }))], data.priorityFilter),
       date('createdFrom', L('Erstellt von', 'Created from')), date('createdTo', L('Erstellt bis', 'Created until')), date('updatedFrom', L('Bearbeitet von', 'Updated from')), date('updatedTo', L('Bearbeitet bis', 'Updated until')),
       undated ? { kind: 'text', tone: 'muted', text: L(`${undated} Ticket(s) ohne Datumsangabe sind durch den Datumsfilter ausgeblendet.`, `${undated} ticket(s) without a date are hidden by the date filter.`) } : none,
       ...send.blocks,
@@ -170,6 +174,16 @@ export function ticketFormatPage(data: FormatData): Page {
   };
 }
 
+/** In the overview one short box: finished tickets with open items are named together, the rest line by line. */
+function findingsBlock(findings: readonly Finding[] | undefined, overview: boolean): Block {
+  if (!findings?.length) return none;
+  const done = overview ? findings.filter(item => item.kind === 'done-open').map(item => item.id) : [];
+  const rest = findings.filter(item => !overview || item.kind !== 'done-open').map(item => item.text);
+  const lines = [...(done.length ? [L(`Erledigt, aber Akzeptanz- oder Abnahmepunkte offen: ${done.join(', ')}.`, `Done, but acceptance or approval items are open: ${done.join(', ')}.`)] : []),
+    ...(overview && rest.length > 3 ? [...rest.slice(0, 3), L(`… und ${rest.length - 3} weitere (im Ticket sichtbar).`, `… and ${rest.length - 3} more (shown in the ticket).`)] : rest)];
+  return { kind: 'callout', tone: 'warn', title: L('Auffälligkeiten im Ticketstand', 'Inconsistencies in the tickets'), text: lines.join('\n') };
+}
+
 const unclosedBlock: Block = { kind: 'callout', tone: 'warn', title: L('Nicht geschlossener Codeblock', 'Unclosed code block'),
   text: L('Nachfolgende Tickets können fehlen. Bis der Block geschlossen ist, schreibt AL Agentura nicht in diese Datei.', 'Following tickets may be missing. Until the block is closed, AL Agentura does not write to this file.') };
 
@@ -178,6 +192,7 @@ export interface DetailData {
   /** Metadata as written in the file. */
   readonly createdText?: string;
   readonly send?: Send;
+  readonly findings?: readonly Finding[];
 }
 
 /** Everything of one ticket, in file order. Status, priority and checkboxes are saved at once. */
@@ -199,8 +214,9 @@ export function ticketDetailPage(data: DetailData): Page {
     blocks: [
       noticeBlock(data.notice),
       data.unclosed ? unclosedBlock : none,
-      choice('setStatus', 'Status', [...keep(ticket.status, ticket.statusText), ...STATUSES.map(id => ({ id, label: STATUS_LABELS.en[id] }))], ticket.status ?? ''),
-      choice('setPriority', L('Priorität', 'Priority'), [...keep(ticket.priority, ticket.priorityText), ...PRIORITIES.map(id => ({ id, label: PRIORITY_LABELS.en[id] }))], ticket.priority ?? ''),
+      findingsBlock(data.findings, false),
+      choice('setStatus', 'Status', [...keep(ticket.status, ticket.statusText), ...STATUSES.map(id => ({ id, label: STATUS_LABELS[language()][id] }))], ticket.status ?? ''),
+      choice('setPriority', L('Priorität', 'Priority'), [...keep(ticket.priority, ticket.priorityText), ...PRIORITIES.map(id => ({ id, label: PRIORITY_LABELS[language()][id] }))], ticket.priority ?? ''),
       ...send.blocks,
       ...(sections.length ? sections : [{ kind: 'text' as const, tone: 'muted' as const, text: L('Dieses Ticket hat keinen weiteren Inhalt.', 'This ticket has no further content.') }])
     ],
@@ -237,7 +253,7 @@ export function ticketFormPage(data: FormData): Page {
       ...(errors[id as keyof FieldErrors] ? { error: errors[id as keyof FieldErrors]! } : {}), ...extra };
   };
   const keep = (text: string | undefined) => ({ id: '', label: text ? L(`Unverändert (${text})`, `Unchanged (${text})`) : L('Nicht angegeben', 'Not specified') });
-  const priority = choice('priority', L('Priorität', 'Priority'), [...(edit && !values.priority ? [keep(edit.priorityText)] : []), ...PRIORITIES.map(id => ({ id, label: PRIORITY_LABELS.en[id] }))], values.priority);
+  const priority = choice('priority', L('Priorität', 'Priority'), [...(edit && !values.priority ? [keep(edit.priorityText)] : []), ...PRIORITIES.map(id => ({ id, label: PRIORITY_LABELS[language()][id] }))], values.priority);
   const lists = (id: 'tests' | 'approval', label: string): Block => {
     if (edit) return field(id, label, 4, { help: L('„[x] “ markiert erledigte Punkte.', '"[x] " marks completed items.') });
     const value = values[id] ?? data.defaults[id].join('\n');
@@ -256,7 +272,7 @@ export function ticketFormPage(data: FormData): Page {
         data.mode === 'external' ? field('externalId', L('Externe ID', 'External ID'), 1, { required: true, placeholder: `z. B. 4821 → ${data.prefix}-4821` }) : none]),
       field('title', L('Titel', 'Title'), 1, { required: true }),
       field('requirements', L('Anforderungen', 'Requirements'), 4, { required: !edit, help: edit ? L('Eine je Zeile; „[x] “ markiert erledigte.', 'One per line; "[x] " marks completed ones.') : L('Eine je Zeile. Strg/Cmd+Enter erstellt das Ticket.', 'One per line. Ctrl/Cmd+Enter creates the ticket.') }),
-      ...(edit ? [choice('status', 'Status', [...(!values.status ? [keep(edit.statusText)] : []), ...STATUSES.map(id => ({ id, label: STATUS_LABELS.en[id] }))], values.status)] : []),
+      ...(edit ? [choice('status', 'Status', [...(!values.status ? [keep(edit.statusText)] : []), ...STATUSES.map(id => ({ id, label: STATUS_LABELS[language()][id] }))], values.status)] : []),
       priority,
       { kind: 'group', title: L('Optionale Angaben', 'Optional details'), summary: L('Ausgangssituation, Akzeptanzkriterien, Abhängigkeiten', 'Context, acceptance criteria, dependencies'), collapsed: !edit, blocks: [
         field('context', L('Ausgangssituation', 'Context'), 3), field('acceptance', L('Akzeptanzkriterien', 'Acceptance criteria'), 3, { help: L('Eine je Zeile.', 'One per line.') }), field('dependencies', L('Abhängigkeiten', 'Dependencies'), 2)] },

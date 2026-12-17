@@ -42,7 +42,8 @@ export async function prepareCompletion(appRoot: vscode.Uri, wanted: Architectur
   const place = placement(wanted, folderName, wanted.features.includes('test-app') &&
     (nested || await completedBefore(appRoot, folderName) || await parentHoldsOnly(appRoot)));
   const root = place.appPath ? vscode.Uri.joinPath(appRoot, '..') : appRoot;
-  const spec = completionSpec(wanted, appJson, place, test);
+  // A new specification records the language of the documents; an existing file is never rewritten.
+  const spec = completionSpec({ ...wanted, language: wanted.language ?? bundle.architecture.language }, appJson, place, test);
   const manifest = bundle.manifests.find(item => item.id === 'al-standard');
   if (!manifest) throw new NewProjectError(L('Standardmanifest fehlt.', 'Default manifest is missing.'));
   const context = await inspectProject(root, { objectTypes: objectTypesFromManifest(manifest) });

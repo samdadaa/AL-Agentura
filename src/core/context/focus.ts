@@ -6,7 +6,8 @@ import { L } from '../locale';
 const ALL = { al: true, testApp: true, controlAddIn: true, harness: true };
 /** The standard checklist lines every ticket gets. They say nothing about its subject. */
 const BOILERPLATE = new Set((['de', 'en'] as const).flatMap(language =>
-  [...testDefaults(ALL, language), ...testDefaults({ ...ALL, al: false }, language), ...approvalDefaults(true, language)]));
+  [...testDefaults(ALL, language), ...testDefaults({ ...ALL, al: false }, language), ...testDefaults({ ...ALL, documentationOnly: true }, language), ...testDefaults({ ...ALL, ticketOnly: true }, language),
+    ...approvalDefaults(true, language), ...approvalDefaults(true, language, true)]));
 const ITEM = /^\s*[-*]\s+\[([ xX])\]\s+(.*)$/;
 
 /** Headings under which a ticket records what happened earlier; that is not what it asks for. */

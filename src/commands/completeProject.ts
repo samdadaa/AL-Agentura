@@ -13,7 +13,8 @@ import { applyExistingProject, ExistingProjectResult } from '../generation/apply
 import { ExistingProjectPlan } from '../generation/existingProjectPlan';
 import { prepareCompletion, wouldCreateTestApp } from '../generation/completeALProject';
 import { Logger } from '../logging/logger';
-import { BundledTemplates, loadBundledTemplates } from '../templates/bundled';
+import { BundledTemplates } from '../templates/bundled';
+import { projectTemplates } from '../workspace/projectLanguage';
 import { Cockpit, Flow, FlowContext } from '../ui/cockpit/panel';
 import { presentExistingProjectResult } from '../ui/existingProjectPreview';
 import { readProjectText } from '../workspace/readText';
@@ -214,7 +215,7 @@ export function registerCompleteProjectCommand(extensionUri: vscode.Uri, state: 
         const name = safeName(parseAppJson(appJson).name ?? root.path.split('/').filter(Boolean).at(-1) ?? L('Projekt', 'Project'));
         const draft = recorded ? undefined : readDraft(state.get(DRAFT_KEY), name, Date.now());
         const spec = recorded ?? draft ?? newSpec(name);
-        const bundle = await loadBundledTemplates(extensionUri);
+        const bundle = await projectTemplates(extensionUri, root);
         const needsTestApp = !recorded && await wouldCreateTestApp(root, spec);
         const env: SetupEnv = { folder: root.fsPath, appJson, facts: appFacts(appJson), recorded: recorded !== undefined, needsTestApp };
         const initial = initialSetup(spec, appJson, draft !== undefined, recorded !== undefined);

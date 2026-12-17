@@ -1,4 +1,4 @@
-import { FILE_HINT } from './format';
+import { fileHint } from './format';
 import { safeBlock } from './input';
 import { ChecklistItem, Conventions, formatDate, PRIORITY_LABELS, STATUS_LABELS, TicketData } from './model';
 import { fenced, SECTION_TITLES, SectionKey, splitLines } from './parser';
@@ -30,7 +30,7 @@ export function appendTicket(existing: string, block: string): string {
   const eol = /\r\n/.test(existing) ? '\r\n' : '\n';
   const added = block.replace(/\n/g, eol);
   const content = existing.replace(/^\uFEFF/, '');
-  if (!content.trim()) return `${existing}${content ? eol : `# Tickets${eol}${eol}${FILE_HINT.replace(/\n/g, eol)}${eol}${eol}`}${added}`;
+  if (!content.trim()) return `${existing}${content ? eol : `# Tickets${eol}${eol}${fileHint().replace(/\n/g, eol)}${eol}${eol}`}${added}`;
   const gap = existing.endsWith(`${eol}${eol}`) ? '' : existing.endsWith('\n') ? eol : `${eol}${eol}`;
   const last = [...lines].reverse().find(line => line.trim())!.trim();
   return `${existing}${gap}${/^-{3,}$/.test(last) ? '' : `---${eol}${eol}`}${added}`;

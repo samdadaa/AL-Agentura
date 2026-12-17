@@ -93,22 +93,34 @@ export function parseTicketFile(text: string): readonly ParsedTicket[] {
   });
 }
 
+/** The language the section headings of the tickets are written in; undefined when they do not say. */
+export function writtenLanguage(text: string): 'de' | 'en' | undefined {
+  const headings = parseTicketFile(text).flatMap(ticket => splitLines(ticket.raw).filter(line => /^### /.test(line)).map(line => bare(line).slice(4).trim()));
+  const english = headings.some(name => ['Requirements', 'Acceptance Criteria', 'Context', 'Dependencies'].includes(name));
+  const german = headings.some(name => ['Anforderungen', 'Akzeptanzkriterien', 'Ausgangssituation', 'Abhängigkeiten'].includes(name));
+  return english === german ? undefined : english ? 'en' : 'de';
+}
+
 export function detectConventions(text: string): Conventions {
   const tickets = parseTicketFile(text);
   const last = <T>(values: readonly (T | undefined)[]) => [...values].reverse().find((value): value is T => value !== undefined);
+  // A mixed file keeps what most tickets use; on a tie the newest one decides.
+  const usual = <T>(values: readonly (T | undefined)[]) => {
+    const known = values.filter((value): value is T => value !== undefined);
+    const count = (value: T) => known.filter(other => other === value).length;
+    return [...known].reverse().reduce<T | undefined>((best, value) => (best === undefined || count(value) > count(best) ? value : best), undefined);
+  };
   const labelOf = <S extends string>(value: string | undefined, tables: Readonly<Record<S, Readonly<Record<string, string>>>>, styles: readonly S[]) =>
     value === undefined ? undefined : styles.find(style => Object.values(tables[style]).some(label => label.toLowerCase() === value.toLowerCase()));
-  const headings = tickets.flatMap(ticket => splitLines(ticket.raw).filter(line => /^### /.test(line)).map(line => bare(line).slice(4).trim()));
-  const english = headings.some(name => ['Requirements', 'Acceptance Criteria', 'Context', 'Dependencies'].includes(name));
-  const german = headings.some(name => ['Anforderungen', 'Akzeptanzkriterien', 'Ausgangssituation', 'Abhängigkeiten'].includes(name));
   const separator = last(tickets.map(ticket => ticket.separator || undefined));
-  const created = last(tickets.map(ticket => ticket.createdText));
+  const dates = usual(tickets.map(ticket => (ticket.createdText === undefined ? undefined : /^\d{4}-\d{2}-\d{2}$/.test(ticket.createdText) ? 'iso' as const : 'de' as const)));
+  const spoken = writtenLanguage(text);
   // "Normal" is shared by nobody else, so it counts as the English table it belongs to.
   return {
-    language: english === german ? DEFAULT_CONVENTIONS.language : english ? 'en' : 'de',
-    status: last(tickets.map(ticket => labelOf(ticket.statusText, STATUS_LABELS, ['en', 'de'] as const))) ?? DEFAULT_CONVENTIONS.status,
-    priority: last(tickets.map(ticket => labelOf(ticket.priorityText, PRIORITY_LABELS, ['en', 'de', 'p'] as const))) ?? DEFAULT_CONVENTIONS.priority,
-    date: created && /^\d{4}-\d{2}-\d{2}$/.test(created) ? 'iso' : DEFAULT_CONVENTIONS.date,
+    language: spoken ?? DEFAULT_CONVENTIONS.language,
+    status: usual(tickets.map(ticket => labelOf(ticket.statusText, STATUS_LABELS, ['en', 'de'] as const))) ?? DEFAULT_CONVENTIONS.status,
+    priority: usual(tickets.map(ticket => labelOf(ticket.priorityText, PRIORITY_LABELS, ['en', 'de', 'p'] as const))) ?? DEFAULT_CONVENTIONS.priority,
+    date: dates ?? (spoken === 'de' ? 'de' : DEFAULT_CONVENTIONS.date),
     separator: (separator as Conventions['separator'] | undefined) ?? DEFAULT_CONVENTIONS.separator
   };
 }

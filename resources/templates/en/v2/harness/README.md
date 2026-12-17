@@ -14,7 +14,15 @@ Exit codes: 0 all required gates passed · 1 failed · 2 blocked/incomplete · 3
 
 Commands run without a shell; only programs from `allowedExecutables` are allowed. `${env:NAME}` in arguments is read from the environment. There are no automatic fixes, installations or deployments.
 
-## Applicability (`--since <commit>`)
+## Baseline per ticket
+`node harness/run.mjs --baseline AL-012` records checksums of all project files in `harness/evidence/baseline-AL-012.json` right before the work; `--since-baseline AL-012` judges only files that are new, changed or deleted since then. Nothing is committed and nothing is reset.
+
+- An existing baseline is kept, so that a second call during the work cannot hide anything; replace it only with `--fresh`. Baselines older than 14 days and more than 20 are removed.
+- Without the baseline every gate applies.
+- Attribution is per file: what was already changed before and is changed again is listed under `overlapping`. Changes by others during the work count too.
+- The checks always judge the whole project. `lastKnown` names a gate that did not pass before and was not judged by this run.
+
+## Applicability (`--since-baseline <ticket>`, `--since <commit>`)
 Gates with `appliesTo` (path patterns, optionally patterns in AL content, old or new version) are `not_applicable` when no matching file has changed since the commit; uncommitted and new files count. Without `--since`, without Git, without changes or after a change of the gate configuration every gate applies. `not_applicable` is no `pass`; `skipped` means neither passed nor not applicable. To require a gate always, remove `appliesTo`.
 
 ## What a "pass" proves

@@ -5,11 +5,10 @@ Branch `feature/project-intelligence-mcp` (Basis `0dc5f90`, inkl. Agent Dispatch
 
 ## Handover
 
-- **Auftrag (2026-12-17, Fortsetzung):** Abschnitt „Fortsetzung“ am Ende; Priorität Instructions → Kontext → Gates → AL-Sprachdienste → Lightweight → MCP.
-- **Aktueller Stand:** Aufträge 3 (Stabilisierung) und 4 (Multi-App) umgesetzt, Zur Prüfung; Ergebnisse in den letzten Abschnitten.
-- **Git:** Branch `feature/project-intelligence-mcp`; letzter Commit `0514ee6`. Auftrag 3 und 4 sind nicht committet; kein Push/Merge.
-- **Zuletzt erfolgreich:** `npm run verify` mit VS Code 1.147.0 und 1.90.2, je 218/218.
-- **Offen:** Benutzerabnahme; CE-010 (Agentenlauf, nur mit Freigabe); Windows/Linux.
+- **Aktueller Stand (2026-12-17):** Release-Vorbereitung 2.2.0 abgeschlossen (letzter Abschnitt). Entwicklung beendet, keine neuen Funktionen.
+- **Git:** Branch `feature/project-intelligence-mcp`; letzter Commit `4175730`. Aufträge danach (Löschen/Status, 6, 7, Release) sind nicht committet; Commit, Merge und Veröffentlichung macht der Nutzer.
+- **Zuletzt erfolgreich:** `npm run verify` mit VS Code 1.147.0 und 1.90.2, je 244/244.
+- **Offen:** Benutzerabnahme; Windows/Linux; CE-010 und die pausierten PI-Punkte (nicht Teil von 2.2.0).
 
 ## Messungen (2026-12-17, macOS arm64, AL-Extension 18.1.2842859)
 
@@ -244,3 +243,96 @@ Entscheidung des Nutzers: Auch erzeugte Inhalte folgen **immer der VS-Code-Sprac
 **Verhalten:** Gelöscht wird der gesamte Abschnitt des Tickets; andere `##`-Abschnitte bleiben. Abgelehnt bei inzwischen geändertem Ticket, doppelter Nummer, offenem Codeblock oder ungespeicherten Editor-Änderungen. Wird die höchste Nummer gelöscht, kann sie neu vergeben werden (steht in der Rückfrage). Die Auswahlfelder zeigen die englischen Statusnamen, nicht mehr die Schreibweise der Datei.
 
 **Nachweis:** Unit-Tests (`removeTickets`, Auswahlfeld, Protokoll) und Host-Test `tests/host/tickets.cjs` (Status in der Zeile, Abbrechen, Löschen); `npm run verify` auf VS Code 1.147.0 und 1.90.2 (macOS arm64); Layout als Bild der Webview in Chrome geprüft (1100 und 560 px). **Offen:** Sichtprüfung und Abnahme in VS Code; Windows/Linux nicht getestet.
+
+## E2E-Analyse SalesGuard (2026-12-17) – Umsetzung (Auftrag 6)
+
+Grundlage: `AL/SalesGuard` (nur gelesen), 10 Claude-Code-Läufe SGD-001…010. E2E-008 ist gestrichen, E2E-007 auf fehlende Voraussetzungen begrenzt. Test-App-Auswahl und Modulabhängigkeiten sind geklärt und kein Generatorfehler. Reihenfolge wie nummeriert. Keine Commits, Pushes oder Veröffentlichungen.
+
+**Ursache der falsch zugeordneten Nachweise (belegt im Sitzungsprotokoll SGD-009):** Das Agentenskript nahm den Text ab `## SGD-009` bis Dateiende als Ticketabschnitt und hängte die Nachweise an dessen Ende, also unter SGD-010. Kein Parser-, Zeilen- oder Extension-Fehler. Direkte Schreibzugriffe externer Agenten kann die Extension nicht verhindern, nur vorbeugen und nachträglich melden.
+
+1. Ticketintegrität
+- [x] SG-10 Abschnittsgrenzen im Auftrag nennen; falsch zugeordnete Nachweise erkennen und anzeigen.
+2. Projektgrenzen
+- [x] SG-11 Auftrag und erzeugte Regeln: im Projekt bleiben, fremde Symbole/Projekte nicht verwenden, fehlende Voraussetzungen als blockiert melden.
+3. Sprache und Status
+- [x] SG-01 Datumsformat folgt der Ticketdatei, nicht der VS-Code-Sprache.
+- [x] SG-02 Auftrag nennt die exakten Statuswerte, Nachweisüberschrift und Datumsform der Datei.
+4. Aufgabenart und Kontext
+- [x] SG-03 „Filter“ u. a. lösen allein keine UI-Regeln aus.
+- [x] SG-04 Aufgabenart erkennen (nur Doku, blockiert, API, UI).
+- [x] SG-06 Einstiegspunkte enger.
+5. Checklisten und Nachweise
+- [x] SG-07 Prüfpunkte neuer Tickets passen zur Aufgabe.
+- [x] SG-08 Widersprüche (Erledigt/Abnahme bei offenen Punkten) anzeigen, nichts ändern.
+- [x] SG-09 Abgehakt, aber im Code nicht gefunden: melden, als Hinweis, nicht als Beweis.
+6. Voraussetzungen und Gates
+- [x] SG-05 Fehlende Symbole, Test-App, Prüfwerkzeuge im Auftrag nennen.
+- [x] SG-12 Symbol-Gate nicht anwendbar, wenn sich nichts Symbolabhängiges geändert hat.
+7. Lektüre
+- [x] SG-13 Harness-Aufruf, Ablage und Status kompakt erklären; `harness/run.mjs` nicht lesen.
+8. Abschluss
+- [x] SG-14 Regressionstests, `npm run verify` (aktuelle und minimale Version), Grenzen dokumentieren.
+
+**Umgesetzt:** `context/intent.ts`, `context/gaps.ts`, `tickets/integrity.ts`; Anpassungen in `context/package.ts`, `context/relevance.ts`, `agents/dispatch.ts`, `tickets/{parser,edit,templates}.ts`, `quality/gates.ts`, `architecture/documents.ts`, Ticketansicht.
+
+**Nachweis:** `tests/e2e-salesguard.test.cjs`; `npm run verify` auf VS Code 1.147.0 und 1.90.2 (macOS arm64), 233/233 Unit-Tests, alle Host-Suiten; Paketauswahl gegen die Ausgangstickets von SalesGuard nachgerechnet (nur gelesen).
+
+**Grenzen (Status „Zur Prüfung“):**
+- Projektgrenzen und Nachweisplatz sind Anweisungen an den Agenten, keine Sperre. Die Befunde zeigen Fehler erst nachträglich.
+- SG-06: höchstens 6 Einstiege je Ticket; die Auswahl beruht weiter auf Namen, nicht auf Procedures. SGD-009 nennt noch 6 Dateien.
+- SG-09 meldet nur Haken ohne Nachweisabschnitt bei offenen/blockierten Tickets; ein Abgleich Haken ↔ Code findet nicht statt. „Nachweis passt nicht zur Anforderung“ wird nur über doppelte Nachweisabschnitte erkannt.
+- SG-05: Sandbox, Testbibliotheken und Prüfwerkzeuge werden nicht eigens geprüft (`harness --doctor`).
+- SG-12 und die neuen AGENTS-Regeln gelten für neu erzeugte Dateien; vorhandene Projekte übernehmen sie erst über Drift-Prüfung bzw. „Improve Project“.
+- Eine deutsche Datei, die nur die Priorität „Normal“ enthält, gilt weiter als englische Prioritätsschreibweise (bestehende Festlegung).
+- Kein neuer Agentenlauf; Wirkung auf Token und Verhalten nicht gemessen. Windows/Linux nicht getestet.
+
+
+## Final Regression Fixes (2026-12-17) – Umsetzung (Auftrag 7)
+Grundlage: SalesGuard-Läufe SGD-011/012/013 (Claude Code, nur gelesen). Keine Architekturänderung, SalesGuard unverändert, kein Commit.
+
+**Bestätigt aus den Läufen (bleibt so):** Agent Dispatch; alle drei Tickets „Zur Prüfung“; deutsche Status- und Datumsformate; Nachweise im richtigen Abschnitt; Widersprüche weiter angezeigt; Drift erkennt und aktualisiert Dokumente und schützt bearbeitete; Pakete nach Aktualisierung veraltet; SGD-012 mit Doku-Checkliste; SGD-011 findet die Cockpit-Codeunit direkt; 26 JS-Tests des Testprojekts laut Agent bestanden.
+
+- [x] FINAL-000 Projekt behält seine Dokumentsprache. Ursache: Erzeugung und Drift folgten der VS-Code-Sprache (nach Englisch und zurück wurden deutsche Dokumente übersetzt). Jetzt: `al-agentura.json` (`language`, neue Projekte) → Sprache der Tickets → `AGENTS.md` → VS Code. Beim Laden festgelegte Texte folgen jetzt der Projektsprache.
+- [x] FINAL-001 Ausschlüsse (SGD-011). Ursache: „Verkaufscockpit“/„Drilldowns“ lösten UI aus, „Keine JavaScript-, CSS- oder Bridge-Änderungen“ wurde nur ignoriert. Jetzt zählen ausgeschlossene Teile (auch „Nicht-Ziele“, „ohne …“) gegen den Featurenamen.
+- [x] FINAL-002 Ticketpflege (SGD-013). Ursache: keine eigene Aufgabenart; „Sprache und Datumsformat“ verlangte UI_TEXT. Jetzt: Paket mit Ticket, Abschnittsgrenzen, Regeln aus AGENTS.md, Grenzen, Prüfung; eigene Checklisten.
+- [x] FINAL-003 Ticket-Ausgangsstand (SGD-012/013 prüften die Änderungen von SGD-011 mit). Jetzt: `--baseline`/`--since-baseline`; `preexisting`, `overlapping`, `lastKnown`.
+- [x] FINAL-004 Sichere Harness-Aktualisierung. Ursache: „Improve Project“ überspringt vorhandene Harness-Dateien, Drift prüfte nur Markdown. Jetzt über die Drift-Seite, nur opt-in; Erkennung über Marker bzw. Prüfsummen ausgelieferter Stände.
+- [x] FINAL-005 Fehlende Übersetzungen: Gate-Ergebnisse, Dokumentstände, Änderungsprotokoll, Beschreibung im eingeschränkten Modus; Status-/Prioritätslisten in der Oberflächensprache.
+
+**Nachweis:** `tests/final-regression.test.cjs`; `npm run verify` auf VS Code 1.147.0 und 1.90.2 (macOS arm64), 244/244 Unit-Tests, alle Host-Suiten, VSIX 2.2.0 gebaut; Pakete für SGD-011/012/013 und die Drift-Vorschau gegen SalesGuard nachgerechnet (nur gelesen): SGD-011 ohne ControlAddIn-Regeln, Skripte und manuelle UI-Gates; SGD-013 nur AGENTS.md; Drift schlägt Deutsch vor, ergänzt nur `appliesTo` am Gate `symbols`, der eingetragene Cockpit-Test bleibt.
+
+**Grenzen (Status „Zur Prüfung“):**
+- SGD-011 bekommt weiter die Regeln zu Events, Fehlerbehandlung und Daten, weil Ausgangssituation und Akzeptanzkriterien die Buchungsvalidierung nennen.
+- Aufgabenart und Ausschlüsse werden aus Stichwörtern erkannt, nicht verstanden.
+- Den Ausgangsstand legt der Agent auf Anweisung an; fehlt er, gilt jedes Gate. Zuordnung je Datei; parallele Änderungen anderer zählen mit. Compiler und Analyzer beurteilen immer das ganze Projekt.
+- Harness-Dateien ohne Marker gelten nur als unverändert, wenn sie exakt einem ausgelieferten Stand entsprechen. Vorhandene CI-Datei und UI-Tests werden nicht angefasst.
+- Eine ältere Extension-Version lehnt `al-agentura.json` mit dem neuen Feld `language` ab (nur neu angelegte Projekte).
+- Kein neuer Agentenlauf; Token und Agentenverhalten nicht gemessen. Windows/Linux nicht getestet.
+
+## Release-Vorbereitung 2.2.0 (Auftrag 8, 2026-12-17) – Zur Prüfung
+
+- [x] REL-001 Aufgeräumt: ungenutzte `src/commands/lock.ts`, leere Ordner, alte VSIX, `out/`, `artifacts/`; veraltete README-Screenshots.
+- [x] REL-002 README englisch und deutsch neu; CHANGELOG 2.2.0 gegenüber 2.0.1; Beschreibung und Schlagwörter in `package.json`.
+- [x] REL-003 Host-Test für die Harness-Aktualisierung über die Drift-Ansicht (`tests/host/v2-commands.cjs`).
+- [x] REL-004 `npm run verify` mit VS Code 1.147.0 und 1.90.2 (macOS arm64), 244/244, Host, Restricted Mode, VSIX-Prüfung, installierte VSIX, Release-Check; Sprachumschaltung DE/EN aus dem gepackten VSIX mit nachgebildeter VS-Code-API; 41 Links geprüft.
+- [ ] REL-005 Menschliche Abnahme, neue Screenshots, Veröffentlichung.
+
+### Praktische Testergebnisse (Testprojekte nur gelesen)
+
+**SalesGuard, 15 Tickets mit Claude Code.** Stand in der Ticketdatei: SGD-001…006, 008, 009 „Erledigt“ (vom Nutzer gesetzt); SGD-007 „Blocked“ (Test-App und Symbole fehlen, korrekt gemeldet); SGD-010 „Blockiert“ (Fachregeln fehlen); SGD-011…015 „Zur Prüfung“, **menschliche Abnahme offen**.
+
+| Lauf | Beobachtung |
+|---|---|
+| SGD-001…010 | Grundlage für SG-01…14 |
+| SGD-011…013 | Grundlage für FINAL-001…005 |
+| Drift nach Sprachwechsel | 18 erzeugte Dokumente wieder deutsch (FINAL-000); Harness-Aktualisierung übernommen (FINAL-004) |
+| SGD-014 | Ausgangsstand genutzt, Gesamtergebnis `pass` (10 Textprüfungen, Rest `not_applicable`), keine ControlAddIn-Regeln. **Nicht** als reine Dokumentation erkannt: Code-Regeln und -Checkliste im Paket |
+| SGD-015 | Kurzpaket für Ticketpflege (FINAL-002), Ausgangsstand genutzt, `pass` |
+
+Die Läufe nach den letzten Korrekturen sind SGD-014 und SGD-015; SGD-001…013 liefen auf früheren Ständen. Compiler- und Analyzer-Gates blieben im Testprojekt mangels Symbolen `blocked` bzw. `fail`; ein erfolgreicher Build in einer Kopie ist nur durch den Agentenbericht zu SGD-010 belegt.
+
+**BusinessProjekt** (mehrere Apps, 8 Tickets): Befunde führten zu MA-001…009; danach nur durch Tests und nachgerechnete Pakete geprüft, kein neuer Agentenlauf.
+
+### Bekannte Einschränkungen (stehen auch in README)
+
+Aufgabenart regelbasiert; Checklisten nicht für jede Formulierung passend; erweiterte AL-Analyse braucht Symbole und Sprachdienst; Projektgrenzen sind keine Sperre; Ausgangsstand entsteht durch den Agenten (sonst gelten alle Gates); ältere Versionen lehnen `al-agentura.json` mit `language` ab; keine vergleichbaren Messungen zum Token-Verbrauch; Host-Tests unter Windows/Linux nicht manuell ausgeführt; Statusleistenhinweis nur bei einem Workspace-Ordner.

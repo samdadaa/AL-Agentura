@@ -27,7 +27,7 @@ async function safeTarget(root: vscode.Uri, path: string): Promise<vscode.Uri | 
 export async function applyDocumentUpdates(root: vscode.Uri, confirmed: readonly DocumentUpdate[], date: string): Promise<UpdateResult> {
   if (root.scheme !== 'file') return { written: [], skipped: confirmed.map(item => ({ path: item.path, reason: L('Schreiben nur in lokalen Ordnern.', 'Writing only in local folders.') })) };
   const written: string[] = [], lines: string[] = [], skipped: { path: string; reason: string }[] = [];
-  const names = { replace: 'aktualisiert', create: 'angelegt', append: L('Abschnitt ergänzt', 'Section added') } as Record<string, string>;
+  const names = { replace: L('aktualisiert', 'updated'), create: L('angelegt', 'created'), append: L('Abschnitt ergänzt', 'Section added') } as Record<string, string>;
   for (const item of confirmed) {
     if (!(item.action in names) || item.after === undefined) { skipped.push({ path: item.path, reason: L('Nicht automatisch anwendbar.', 'Cannot be applied automatically.') }); continue; }
     try {

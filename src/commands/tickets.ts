@@ -10,7 +10,7 @@ import { editTicket, locateTicket, removeTickets, replaceTicket, TicketChanges, 
 import { Field, FIELDS, FieldValues, rebase, Rebase, ticketInputs } from '../core/tickets/merge';
 import { oneLine, parseItems } from '../core/tickets/input';
 import { appendTicket, renderTicket } from '../core/tickets/markdown';
-import { isoDate, parseDate, NumberingMode, Priority, PRIORITIES, Status, STATUSES, TicketData } from '../core/tickets/model';
+import { isoDate, parseDate, NumberingMode, Priority, PRIORITIES, Status, STATUSES, TicketData, Conventions } from '../core/tickets/model';
 import { duplicateIds, externalTicketId, idKey, nextId, resolvePrefix } from '../core/tickets/numbering';
 import { detectConventions, fenced, ParsedTicket, parseTicketFile, SECTION_ORDER, SectionKey, splitLines } from '../core/tickets/parser';
 import { ticketSections } from '../core/tickets/view';
@@ -24,9 +24,12 @@ import { chosenTicketFile, DEFAULT_TICKET_FILE, defaultTicketFile, findTicketLoc
 import { readProjectText } from '../workspace/readText';
 import { agentPackage } from './context';
 import { isFinished } from '../core/context/status';
+import { asksForUi, isDocumentationOnly, isTicketMaintenance } from '../core/context/intent';
+import { ticketFindings } from '../core/tickets/integrity';
 import { warmSymbols } from '../analysis/standardObjects';
 import { runCommand } from './runCommand';
-import { L } from '../core/locale';
+import { L, Language, language, withLanguage } from '../core/locale';
+import { readProjectLanguage } from '../workspace/projectLanguage';
 
 export const NEW_TICKET_COMMAND = 'alAgentura.newTicket';
 export const TICKETS_COMMAND = 'alAgentura.manageTickets';
@@ -79,6 +82,8 @@ class TicketFlow implements Flow {
   private dates: DateFilter = NO_DATES;
   /** AGENTS.md of the opened folder; undefined when there is none or it cannot be read. */
   private agents: string | undefined;
+  /** The language the project is written in; new tickets and rules follow it, not the VS Code language. */
+  private spoken: Language = language();
   private listTimer: ReturnType<typeof setTimeout> | undefined;
   private text = '';
   private tickets: readonly ParsedTicket[] = [];
@@ -143,6 +148,7 @@ class TicketFlow implements Flow {
     this.facts = await ticketProjectFacts(this.root, folderOf(file));
     this.installed = await this.dispatch.agents.list();
     this.agents = await readProjectText(this.root, 'AGENTS.md', 1024 * 1024);
+    this.spoken = await readProjectLanguage(this.root);
     await this.read();
     if (switched) {
       if (!this.editing) { this.values = drafts.get(this.draftKey()) ?? emptyForm(); this.revision++; }
@@ -269,9 +275,17 @@ class TicketFlow implements Flow {
   }
   private unclosed(): boolean { return fenced(splitLines(this.text)).open; }
 
+  /** What the ticket file does itself; where it says nothing, the project language decides. */
+  private conventions(text = this.text): Conventions { return withLanguage(this.spoken, () => detectConventions(text)); }
+
   private lists(): { tests: string[]; approval: string[] } {
-    const { language } = detectConventions(this.text);
-    return { tests: testDefaults(this.facts, language), approval: approvalDefaults(parseItems(this.values.acceptance).length > 0, language) };
+    const { language: written } = this.conventions();
+    // Only the checks that fit what is typed; a user interface check needs a ticket about the user interface.
+    const title = this.values.title, text = `${title}\n${this.values.requirements}\n${this.values.context}`;
+    const documentationOnly = isDocumentationOnly(title, text);
+    const ticketOnly = isTicketMaintenance(title, text);
+    const facts = { ...this.facts, documentationOnly, ticketOnly, controlAddIn: this.facts.controlAddIn && asksForUi(title, text) };
+    return { tests: testDefaults(facts, written), approval: approvalDefaults(parseItems(this.values.acceptance).length > 0, written, ticketOnly) };
   }
 
   /** The ticket as it would be created right now; used by the preview and by saving. */
@@ -297,7 +311,7 @@ class TicketFlow implements Flow {
   }
 
   private preview(): string {
-    const conventions = detectConventions(this.text);
+    const conventions = this.conventions();
     if (this.editing) return editTicket(this.editing.original, this.changes({ ...this.editing, values: fieldValues(this.values) }), isoDate(new Date()), conventions);
     const external = this.mode() === 'external' ? externalTicketId(this.values.externalId, this.prefix()) : undefined;
     const id = this.mode() === 'local' ? nextId(this.prefix(), this.ids()) : external?.id ?? `${this.prefix()}-…`;
@@ -320,7 +334,7 @@ class TicketFlow implements Flow {
     if (this.view === 'detail') {
       this.shown = this.selected ? this.find(this.selected.id, this.selected.line) : undefined;
       if (this.shown) return ticketDetailPage({
-        send: this.send([this.shown.id]), ticket: this.row(this.shown), file: this.file, sections: ticketSections(this.shown), unclosed: this.unclosed(),
+        send: this.send([this.shown.id]), ticket: this.row(this.shown), file: this.file, sections: ticketSections(this.shown), unclosed: this.unclosed(), findings: ticketFindings(this.tickets).filter(item => item.id === this.shown!.id),
         ...(this.shown.createdText ? { createdText: this.shown.createdText } : {}), ...(this.notice ? { notice: this.notice } : {})
       });
       this.view = 'list';
@@ -328,7 +342,7 @@ class TicketFlow implements Flow {
     }
     if (this.view === 'format') {
       const marker = GENERATED_MARKER.exec((this.agents ?? '').replace(/\r\n/g, '\n'));
-      return ticketFormatPage({ block: formatBlock(), exists: this.agents !== undefined, ...(this.notice ? { notice: this.notice } : {}),
+      return ticketFormatPage({ block: withLanguage(this.spoken, formatBlock), exists: this.agents !== undefined, ...(this.notice ? { notice: this.notice } : {}),
         generated: marker !== null && contentHash(this.agents!.replace(/\r\n/g, '\n').slice(marker[0].length)) === marker[1] });
     }
     if (this.view === 'list') {
@@ -337,7 +351,7 @@ class TicketFlow implements Flow {
       return ticketListPage({
         send: this.send(this.picked),
         dates: this.dates, offerFormat: this.agents === undefined || !hasTicketFormat(this.agents),
-        unclosed: this.unclosed(), scope: this.scope(), tickets: this.tickets.map(ticket => this.row(ticket)), search: this.search, statusFilter: this.statusFilter, priorityFilter: this.priorityFilter,
+        unclosed: this.unclosed(), findings: ticketFindings(this.tickets), scope: this.scope(), tickets: this.tickets.map(ticket => this.row(ticket)), search: this.search, statusFilter: this.statusFilter, priorityFilter: this.priorityFilter,
         duplicates: duplicateIds(this.tickets).map(item => L(`${item.id} (Zeilen ${item.lines.map(line => line + 1).join(', ')})`, `${item.id} (lines ${item.lines.map(line => line + 1).join(', ')})`)),
         ...(this.notice ? { notice: this.notice } : {}), ...(this.problem ? { problem: this.problem } : {})
       });
@@ -421,7 +435,7 @@ class TicketFlow implements Flow {
     else if (action === 'refresh') { this.notice = undefined; await this.load(); }
     else if (action === 'clear-filters') { this.search = ''; this.statusFilter = ''; this.priorityFilter = ''; this.dates = NO_DATES; }
     else if (action === 'agent-format') { this.view = 'format'; this.notice = undefined; this.agents = await readProjectText(this.root, 'AGENTS.md', 1024 * 1024); }
-    else if (action === 'format-copy') { await vscode.env.clipboard.writeText(formatBlock()); this.notice = { tone: 'ok', title: L('Kopiert', 'Copied'), text: L('Der Abschnitt liegt in der Zwischenablage.', 'The section is on the clipboard.') }; }
+    else if (action === 'format-copy') { await vscode.env.clipboard.writeText(withLanguage(this.spoken, formatBlock)); this.notice = { tone: 'ok', title: L('Kopiert', 'Copied'), text: L('Der Abschnitt liegt in der Zwischenablage.', 'The section is on the clipboard.') }; }
     else if (action === 'format-append') await this.addFormat();
     else if (action === 'view') { await this.read(); this.selected = { id: rest[1], line: Number(rest[0]) }; this.notice = undefined; this.view = 'detail'; }
     else if (action === 'check') await this.tick(`${rest[1]}:${rest[2]}`, rest[0] === '1');
@@ -443,7 +457,7 @@ class TicketFlow implements Flow {
   private async addFormat(): Promise<void> {
     this.writing = true;
     try {
-      await updateTicketFile(this.root, 'AGENTS.md', text => ({ text: appendFormat(text), result: undefined }));
+      await updateTicketFile(this.root, 'AGENTS.md', text => ({ text: withLanguage(this.spoken, () => appendFormat(text)), result: undefined }));
       this.logger.info(L('Ticketformat in AGENTS.md ergänzt.', 'Ticket format added to AGENTS.md.'));
       this.view = 'list';
       this.notice = { tone: 'ok', title: L('Ticketformat hinterlegt', 'Ticket format added'), text: L('AGENTS.md nennt jetzt, wie neue Tickets geschrieben werden.', 'AGENTS.md now says how new tickets are written.') };
@@ -477,7 +491,7 @@ class TicketFlow implements Flow {
       const loaded = await this.loadedInstructions(agent);
       const made = await agentPackage(this.dispatch.extensionUri, this.root, this.file, chosen, this.state, loaded);
       if (!made) throw new DispatchError(L('Das Kontextpaket konnte nicht erstellt werden: Die Ticketauswahl hat sich geändert.', 'The context package could not be created: the ticket selection has changed.'));
-      const prompt = `${made.text}\n${workingRules(chosen.length > 1, made.ticketFile, agentAlTools(agent), { tickets: selection.tickets, loaded,
+      const prompt = `${made.text}\n${workingRules(chosen.length > 1, made.ticketFile, made.ticketOnly ? [] : agentAlTools(agent), { tickets: selection.tickets, loaded, conventions: this.conventions(),
         finished: selection.tickets.every(ticket => isFinished(ticket.status)) })}`;
       const result = await this.dispatch.agents.send(agent.id, { prompt, root: this.root,
         file: vscode.Uri.joinPath(this.root, ...this.file.split('/')), line: selection.tickets[0].line });
@@ -514,7 +528,7 @@ class TicketFlow implements Flow {
   private async tick(key: string, checked: boolean): Promise<void> {
     const shown = this.shown;
     if (!shown) return;
-    await this.change(shown, (current, text) => tickTicket(current, key, checked, isoDate(new Date()), detectConventions(text)));
+    await this.change(shown, (current, text) => tickTicket(current, key, checked, isoDate(new Date()), this.conventions(text)));
   }
 
   /** The status column of the overview; `key` is "line:id" of the row. */
@@ -559,7 +573,7 @@ class TicketFlow implements Flow {
     const written = `${field}Text` as const;
     await this.change(shown, (current, text) => {
       if (current[written] !== shown[written]) throw new TicketFileError(L(`${FIELD_NAMES[field]} von ${shown.id} wurde inzwischen auf „${current[written] ?? '–'}“ geändert.`, `${FIELD_NAMES[field]} of ${shown.id} has meanwhile been changed to "${current[written] ?? '–'}".`));
-      return editTicket(current, { [field]: value }, isoDate(new Date()), detectConventions(text));
+      return editTicket(current, { [field]: value }, isoDate(new Date()), this.conventions(text));
     });
   }
 
@@ -635,7 +649,7 @@ class TicketFlow implements Flow {
         if (ids.some(other => idKey(other) === idKey(number))) throw new TicketFileError(L(`${number} existiert bereits in ${this.file}.`, `${number} already exists in ${this.file}.`));
         this.text = text;
         const ticket = assertTicket(this.draft(number, external?.externalId ?? null));
-        return { text: appendTicket(text, renderTicket(ticket, detectConventions(text))), result: number };
+        return { text: withLanguage(this.spoken, () => appendTicket(text, renderTicket(ticket, this.conventions(text)))), result: number };
       });
       this.logger.info(L(`Ticket ${id} angelegt.`, `Ticket ${id} created.`));
       drafts.delete(this.draftKey());
@@ -666,7 +680,7 @@ class TicketFlow implements Flow {
         const next = replaceTicket(text, editing.original, current => {
           const merged = rebase(editing.before, fieldValues(this.values), editing.fields, ticketInputs(current));
           if (merged.conflicts.length) throw new ConflictError(merged, current);
-          return editTicket(current, this.changes(merged), isoDate(new Date()), detectConventions(text));
+          return editTicket(current, this.changes(merged), isoDate(new Date()), this.conventions(text));
         });
         return { text: next, result: next !== text };
       });

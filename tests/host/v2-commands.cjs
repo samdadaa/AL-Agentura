@@ -92,6 +92,22 @@ exports.run = async function () {
       const drift = await ui.waitId('drift');
       assert.ok(JSON.stringify(drift).includes('T-001'), 'the drift view lists the stored package');
 
+      // Safe harness update: a missing applicability rule is offered, never preselected, and only added on request.
+      const configPath = 'harness/harness.config.json';
+      const original_config = JSON.parse(await read(configPath));
+      const older = JSON.parse(JSON.stringify(original_config));
+      const ruled = older.gates.find(gate => gate.appliesTo);
+      assert.ok(ruled, 'the generated configuration has applicability rules');
+      delete ruled.appliesTo;
+      await io.writeFile(at(configPath), new TextEncoder().encode(JSON.stringify(older, null, 2) + '\n'));
+      await ui.act('recheck');
+      await ui.waitFor(page => page.id === 'drift' && JSON.stringify(page).includes(configPath), 'harness update offered');
+      assert.deepEqual(JSON.parse(await read(configPath)), older, 'comparing changes nothing');
+      await ui.set('updates', [configPath]);
+      await ui.act('update');
+      await ui.waitFor(page => page.id === 'drift' && JSON.stringify(page).includes('UPDATES.md'), 'harness update written');
+      assert.deepEqual(JSON.parse(await read(configPath)), original_config, 'only the missing rule is added');
+
       // Quality gates: the confirmation lists the project commands; closing runs nothing.
       let gates = vscode.commands.executeCommand('alAgentura.runQualityGates');
       const confirm = await ui.waitId('gates');

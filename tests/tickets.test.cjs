@@ -333,10 +333,10 @@ test('Detail page: option sets for status and priority, checkbox ids ask for the
 });
 
 test('Ticket format: the file hint is no ticket, the documented example is one, instructions are only appended', () => {
-  const { FILE_HINT, FORMAT_SECTION, appendFormat, hasTicketFormat } = require('../out/core/tickets/format');
-  assert.equal(FILE_HINT.split('\n').filter(line => /^(#|- \[)/.test(line)).length, 0);
+  const { fileHint, formatSection, appendFormat, hasTicketFormat } = require('../out/core/tickets/format');
+  assert.equal(fileHint().split('\n').filter(line => /^(#|- \[)/.test(line)).length, 0);
   assert.equal(parseTicketFile(appendTicket('', render())).length, 1);
-  const example = FORMAT_SECTION.split('```markdown\n')[1].split('\n```')[0];
+  const example = formatSection().split('```markdown\n')[1].split('\n```')[0];
   const [parsed] = parseTicketFile(example);
   assert.deepEqual([parsed.id, parsed.status, parsed.priority, parsed.createdText, parsed.updatedText], ['AL-012', 'open', 'normal', '31.01.2027', '31.01.2027']);
   for (const existing of ['', '# A\n', 'ohne Zeilenende', '# A\r\n\r\nText\r\n']) {

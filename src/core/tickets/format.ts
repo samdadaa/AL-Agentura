@@ -2,7 +2,7 @@ import { L } from '../locale';
 /** How a ticket has to be written so that AL Agentura recognises it; told to people and coding agents. */
 
 /** Stands at the top of a newly created ticket file. No line may look like a heading or a checkbox. */
-export const FILE_HINT = [
+export const fileHint = (): string => [
   '<!--',
   L('Format für neue Tickets (nur so erkennt AL Agentura ein Ticket):', 'Format for new tickets (only then does AL Agentura recognise a ticket):'),
   L('- Überschrift mit genau zwei Rauten und eindeutiger Nummer: "## AL-012 — Titel" (nicht mit drei Rauten).', '- Heading with exactly two hash marks and a unique number: "## AL-012 — Title" (not with three).'),
@@ -13,10 +13,10 @@ export const FILE_HINT = [
 ].join('\n');
 
 export const FORMAT_BLOCK_START = '<!-- al-agentura:block ticket-format -->';
-const HEADING = L('## Neue Tickets schreiben', '## Writing new tickets');
+const heading = (): string => L('## Neue Tickets schreiben', '## Writing new tickets');
 
-export const FORMAT_SECTION = [
-  HEADING,
+export const formatSection = (): string => [
+  heading(),
   L('Tickets stehen in der `TODO.md` (oder `TODO*.md`) des betroffenen Projektordners; im Monorepo hat jedes Projekt seine eigene Datei. AL Agentura erkennt nur diese Form:', 'Tickets are in the `TODO.md` (or `TODO*.md`) of the affected project folder; in a monorepo every project has its own file. AL Agentura only recognises this form:'),
   '',
   '```markdown',
@@ -45,7 +45,7 @@ export const FORMAT_SECTION = [
   L('- Neue Tickets am Ende anfügen. Vorhandene Einträge in anderer Form nur auf Auftrag umschreiben.', '- Append new tickets at the end. Rewrite existing entries of another form only on request.')
 ].join('\n');
 
-export const formatBlock = () => [FORMAT_BLOCK_START, FORMAT_SECTION, '<!-- /al-agentura:block -->', ''].join('\n');
+export const formatBlock = () => [FORMAT_BLOCK_START, formatSection(), '<!-- /al-agentura:block -->', ''].join('\n');
 export const hasTicketFormat = (text: string) => text.includes(FORMAT_BLOCK_START) || text.split(/\r?\n/).some(line => line === '## Neue Tickets schreiben' || line === '## Writing new tickets');
 
 /** The instructions appended to existing instructions; what was there stays exactly as it was. */

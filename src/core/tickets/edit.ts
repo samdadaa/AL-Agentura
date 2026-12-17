@@ -33,7 +33,7 @@ export function tickTicket(ticket: ParsedTicket, key: string, checked: boolean, 
   const lines = splitLines(ticket.raw);
   const eol = /\r\n/.test(ticket.raw) ? '\r\n' : '\n';
   lines[found.line] = lines[found.line].replace(/\[[ xX]\]/, checked ? '[x]' : '[ ]');
-  writeMeta(lines, eol, META.updated, conventions.language === 'de' ? L('Zuletzt geändert', 'Last updated') : 'Last updated', formatDate(today, conventions.date));
+  writeMeta(lines, eol, META.updated, conventions.language === 'de' ? 'Zuletzt geändert' : 'Last updated', formatDate(today, conventions.date));
   return lines.join('');
 }
 
@@ -60,7 +60,7 @@ export function editTicket(ticket: ParsedTicket, changes: TicketChanges, today: 
     changed = true;
   }
   if (changes.status && changes.status !== ticket.status) { setMeta(META.status, 'Status', STATUS_LABELS[conventions.status][changes.status]); changed = true; }
-  if (changes.priority && changes.priority !== ticket.priority) { setMeta(META.priority, de ? L('Priorität', 'Priority') : 'Priority', PRIORITY_LABELS[conventions.priority][changes.priority]); changed = true; }
+  if (changes.priority && changes.priority !== ticket.priority) { setMeta(META.priority, de ? 'Priorität' : 'Priority', PRIORITY_LABELS[conventions.priority][changes.priority]); changed = true; }
 
   for (const key of SECTION_ORDER) {
     const value = changes.sections?.[key];
@@ -86,7 +86,7 @@ export function editTicket(ticket: ParsedTicket, changes: TicketChanges, today: 
     }
   }
   if (!changed) return ticket.raw;
-  setMeta(META.updated, de ? L('Zuletzt geändert', 'Last updated') : 'Last updated', formatDate(today, conventions.date));
+  setMeta(META.updated, de ? 'Zuletzt geändert' : 'Last updated', formatDate(today, conventions.date));
   return lines.join('');
 }
 
